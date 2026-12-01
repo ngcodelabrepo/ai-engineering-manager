@@ -39,6 +39,7 @@ test("log in, create an organisation and a project, and see it listed", async ({
 
 test("an organisation you don't belong to is not found", async ({ page }) => {
   await page.goto(`/e2e/login?sub=e2e|stranger-${unique}&email=stranger-${unique}@example.com`);
+  await expect(page.getByText(`stranger-${unique}@example.com`)).toBeVisible();
   const res = await page.goto("/orgs/00000000-0000-7000-8000-000000000000");
   expect(res?.status()).toBe(404);
 });

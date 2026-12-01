@@ -13,7 +13,8 @@ export async function GET(request: Request) {
     name: url.searchParams.get("name") ?? email,
     mfa: url.searchParams.get("mfa") === "1",
   });
-  const res = NextResponse.redirect(new URL("/", url));
+  // Relative Location keeps the browser on the host it used (the cookie is host-scoped).
+  const res = new NextResponse(null, { status: 303, headers: { location: "/" } });
   res.cookies.set(E2E_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/" });
   return res;
 }
