@@ -47,3 +47,29 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+
+  workers-integration:
+    name: Workers integration (Temporal restart test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - name: Start Temporal dev server
+        run: docker compose up -d --wait --wait-timeout 180 temporal
+      - name: Run integration tests
+        run: pnpm --filter @aiem/workers test:integration
+        env:
+          TEMPORAL_ADDRESS: 127.0.0.1:7233
+      - name: Temporal logs on failure
+        if: failure()
+        run: docker compose logs --tail 100 temporal
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

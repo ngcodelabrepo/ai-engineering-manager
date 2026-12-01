@@ -10,3 +10,6 @@ minimumReleaseAge: 10080
 blockExoticSubdeps: true
 # Refuse updates that weaken a package's publishing trust (e.g. losing provenance).
 trustPolicy: no-downgrade
+# Published before the package adopted provenance (Nov 2024), so trustPolicy reads it as a downgrade.
+trustPolicyExclude:
+  - undici-types@6.21.0
