@@ -6,8 +6,9 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { AuditService } from "../audit/audit.service.js";
 import { DB, type Db } from "../db/client.js";
 import { uuidv7 } from "../db/uuid.js";
 import { STORAGE, type Storage } from "../storage/storage.js";
@@ -52,7 +53,25 @@ export class ProjectsService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(STORAGE) private readonly storage: Storage,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
+
+  private record(
+    tx: Parameters<AuditService["append"]>[0],
+    orgId: string,
+    userId: string,
+    action: string,
+    subject: { type: string; id: string },
+    payload: Record<string, unknown>,
+  ) {
+    return this.audit.append(tx, {
+      orgId,
+      actor: { type: "user", id: userId },
+      action,
+      subject,
+      payload,
+    });
+  }
 
   // ---- projects -------------------------------------------------------------------------
 
@@ -61,17 +80,30 @@ export class ProjectsService {
     userId: string,
     input: { name: string; description?: string; autonomyMode?: AutonomyMode },
   ): Promise<Project> {
-    const [project] = await this.db
-      .insert(projects)
-      .values({
+    return this.db.transaction(async (tx) => {
+      const [project] = await tx
+        .insert(projects)
+        .values({
+          orgId,
+          name: input.name,
+          description: input.description ?? "",
+          autonomyMode: input.autonomyMode ?? "supervised",
+          createdBy: userId,
+        })
+        .returning();
+      await this.record(
+        tx,
         orgId,
-        name: input.name,
-        description: input.description ?? "",
-        autonomyMode: input.autonomyMode ?? "supervised",
-        createdBy: userId,
-      })
-      .returning();
-    return project!;
+        userId,
+        "project.created",
+        { type: "project", id: project!.id },
+        {
+          name: project!.name,
+          autonomyMode: project!.autonomyMode,
+        },
+      );
+      return project!;
+    });
   }
 
   list(orgId: string): Promise<Project[]> {
@@ -96,6 +128,7 @@ export class ProjectsService {
   async update(
     orgId: string,
     projectId: string,
+    userId: string,
     patch: {
       name?: string;
       description?: string;
@@ -103,13 +136,30 @@ export class ProjectsService {
       status?: ProjectStatus;
     },
   ): Promise<Project> {
-    await this.get(orgId, projectId);
-    const [project] = await this.db
-      .update(projects)
-      .set({ ...patch, updatedAt: sql`now()` })
-      .where(and(eq(projects.orgId, orgId), eq(projects.id, projectId)))
-      .returning();
-    return project!;
+    const before = await this.get(orgId, projectId);
+    return this.db.transaction(async (tx) => {
+      const [project] = await tx
+        .update(projects)
+        .set({ ...patch, updatedAt: sql`now()` })
+        .where(and(eq(projects.orgId, orgId), eq(projects.id, projectId)))
+        .returning();
+      const changed = Object.fromEntries(
+        Object.entries(patch)
+          .filter(([k, v]) => v !== undefined && before[k as keyof Project] !== v)
+          .map(([k, v]) => [k, { from: before[k as keyof Project], to: v }]),
+      );
+      await this.record(
+        tx,
+        orgId,
+        userId,
+        "project.updated",
+        { type: "project", id: projectId },
+        {
+          changed,
+        },
+      );
+      return project!;
+    });
   }
 
   // ---- requirements (versioned, append-only) --------------------------------------------
@@ -121,18 +171,32 @@ export class ProjectsService {
     input: { kind: RequirementKind; body: string },
   ): Promise<Requirement> {
     await this.get(orgId, projectId);
-    const [row] = await this.db
-      .insert(requirements)
-      .values({
-        requirementId: uuidv7(),
-        projectId,
-        kind: input.kind,
-        version: 1,
-        body: input.body,
-        createdBy: userId,
-      })
-      .returning();
-    return row!;
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(requirements)
+        .values({
+          requirementId: uuidv7(),
+          projectId,
+          kind: input.kind,
+          version: 1,
+          body: input.body,
+          createdBy: userId,
+        })
+        .returning();
+      await this.record(
+        tx,
+        orgId,
+        userId,
+        "requirement.added",
+        { type: "requirement", id: row!.requirementId },
+        {
+          projectId,
+          kind: row!.kind,
+          version: 1,
+        },
+      );
+      return row!;
+    });
   }
 
   /** An edit never changes an existing row: it inserts the next version. */
@@ -145,18 +209,32 @@ export class ProjectsService {
   ): Promise<Requirement> {
     const latest = await this.latestVersion(orgId, projectId, requirementId);
     try {
-      const [row] = await this.db
-        .insert(requirements)
-        .values({
-          requirementId,
-          projectId,
-          kind: input.kind ?? latest.kind,
-          version: latest.version + 1,
-          body: input.body,
-          createdBy: userId,
-        })
-        .returning();
-      return row!;
+      return await this.db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(requirements)
+          .values({
+            requirementId,
+            projectId,
+            kind: input.kind ?? latest.kind,
+            version: latest.version + 1,
+            body: input.body,
+            createdBy: userId,
+          })
+          .returning();
+        await this.record(
+          tx,
+          orgId,
+          userId,
+          "requirement.edited",
+          { type: "requirement", id: requirementId },
+          {
+            projectId,
+            kind: row!.kind,
+            version: row!.version,
+          },
+        );
+        return row!;
+      });
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw new ConflictException("requirement was edited concurrently; reload and retry");
@@ -209,22 +287,37 @@ export class ProjectsService {
   async setTechPreference(
     orgId: string,
     projectId: string,
+    userId: string,
     input: { layer: TechLayer; preference: string; isHardConstraint: boolean },
   ): Promise<TechPreference> {
     await this.get(orgId, projectId);
-    const [row] = await this.db
-      .insert(techPreferences)
-      .values({ projectId, ...input })
-      .onConflictDoUpdate({
-        target: [techPreferences.projectId, techPreferences.layer],
-        set: {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(techPreferences)
+        .values({ projectId, ...input })
+        .onConflictDoUpdate({
+          target: [techPreferences.projectId, techPreferences.layer],
+          set: {
+            preference: input.preference,
+            isHardConstraint: input.isHardConstraint,
+            updatedAt: sql`now()`,
+          },
+        })
+        .returning();
+      await this.record(
+        tx,
+        orgId,
+        userId,
+        "tech_preference.set",
+        { type: "project", id: projectId },
+        {
+          layer: input.layer,
           preference: input.preference,
           isHardConstraint: input.isHardConstraint,
-          updatedAt: sql`now()`,
         },
-      })
-      .returning();
-    return row!;
+      );
+      return row!;
+    });
   }
 
   async listTechPreferences(orgId: string, projectId: string): Promise<TechPreference[]> {
@@ -257,11 +350,26 @@ export class ProjectsService {
     const safeName = input.fileName.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
     const storageKey = `orgs/${orgId}/projects/${projectId}/attachments/${randomUUID()}/${safeName}`;
     const uploadUrl = await this.storage.presignPut(storageKey, input.contentType, input.sizeBytes);
-    const [attachment] = await this.db
-      .insert(attachments)
-      .values({ projectId, ...input, storageKey, uploadedBy: userId })
-      .returning();
-    return { attachment: attachment!, uploadUrl };
+    const attachment = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(attachments)
+        .values({ projectId, ...input, storageKey, uploadedBy: userId })
+        .returning();
+      await this.record(
+        tx,
+        orgId,
+        userId,
+        "attachment.requested",
+        { type: "attachment", id: row!.id },
+        {
+          projectId,
+          fileName: row!.fileName,
+          sizeBytes: row!.sizeBytes,
+        },
+      );
+      return row!;
+    });
+    return { attachment, uploadUrl };
   }
 
   async listAttachments(orgId: string, projectId: string): Promise<Attachment[]> {
@@ -271,5 +379,75 @@ export class ProjectsService {
       .from(attachments)
       .where(eq(attachments.projectId, projectId))
       .orderBy(desc(attachments.createdAt));
+  }
+
+  /**
+   * Marks an attachment uploaded once the object exists in storage with the declared size.
+   * Idempotent: confirming an already-uploaded attachment returns it unchanged.
+   */
+  async confirmAttachment(
+    orgId: string,
+    projectId: string,
+    attachmentId: string,
+    userId: string,
+  ): Promise<Attachment> {
+    await this.get(orgId, projectId);
+    if (!UUID.test(attachmentId)) throw new NotFoundException("attachment not found");
+    const [row] = await this.db
+      .select()
+      .from(attachments)
+      .where(and(eq(attachments.projectId, projectId), eq(attachments.id, attachmentId)));
+    if (!row) throw new NotFoundException("attachment not found");
+    if (row.status === "uploaded") return row;
+
+    const object = await this.storage.head(row.storageKey);
+    if (!object)
+      throw new ConflictException({ code: "not_uploaded", message: "file not uploaded yet" });
+    if (object.sizeBytes !== row.sizeBytes) {
+      await this.storage.delete(row.storageKey);
+      throw new UnprocessableEntityException({
+        code: "size_mismatch",
+        message: `uploaded ${object.sizeBytes} bytes, declared ${row.sizeBytes}; upload again`,
+      });
+    }
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(attachments)
+        .set({ status: "uploaded", uploadedAt: sql`now()` })
+        .where(eq(attachments.id, attachmentId))
+        .returning();
+      await this.record(
+        tx,
+        orgId,
+        userId,
+        "attachment.uploaded",
+        { type: "attachment", id: attachmentId },
+        {
+          projectId,
+          fileName: row.fileName,
+          sizeBytes: row.sizeBytes,
+        },
+      );
+      return updated!;
+    });
+  }
+
+  /**
+   * Removes attachment records still pending after `maxAgeMs` (default 1 hour) and any object
+   * that was partially uploaded for them. Run by the cleanup job.
+   */
+  async expirePendingAttachments(maxAgeMs = 60 * 60 * 1000): Promise<number> {
+    const cutoff = new Date(Date.now() - maxAgeMs);
+    const stale = await this.db
+      .select({ id: attachments.id, storageKey: attachments.storageKey })
+      .from(attachments)
+      .where(and(eq(attachments.status, "pending"), lt(attachments.createdAt, cutoff)));
+    for (const a of stale) {
+      await this.storage.delete(a.storageKey);
+      await this.db
+        .delete(attachments)
+        .where(and(eq(attachments.id, a.id), eq(attachments.status, "pending")));
+    }
+    return stale.length;
   }
 }

@@ -11,8 +11,11 @@ export interface CoreDeps {
   storage?: Storage;
 }
 
+const notConfigured = () => Promise.reject(new Error("object storage is not configured"));
 const unconfiguredStorage: Storage = {
-  presignPut: () => Promise.reject(new Error("object storage is not configured")),
+  presignPut: notConfigured,
+  head: notConfigured,
+  delete: notConfigured,
 };
 
 /** Process-wide dependencies, built in main.ts (or by tests) and shared with every module. */
