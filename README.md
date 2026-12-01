@@ -66,6 +66,10 @@ pnpm --filter @aiem/api start   # reads .env values from your shell; see .env.ex
 Every route except `GET /api/v1/health` needs an Auth0 access token for `AUTH0_AUDIENCE`.
 Roles are per organisation (owner, admin, approver, viewer); approval-type permissions also
 need a multi-factor login. The matrix lives in `apps/api/src/identity/roles.ts`.
+Projects (`/api/v1/orgs/:orgId/projects`): create, list, get and update projects; versioned
+requirements (`PUT .../requirements/:id` adds a new version, `GET .../history` shows all);
+technology preferences per layer with an `isHardConstraint` flag; attachments return a
+presigned S3 upload URL so file bodies never pass through the API.
 Audit log: every important change is appended to `audit.audit_events` in the same transaction
 as the change. Rows are hash-chained and the table rejects UPDATE, DELETE and TRUNCATE.
 Check the chain with `DATABASE_URL=... pnpm --filter @aiem/api audit:verify`; owners and

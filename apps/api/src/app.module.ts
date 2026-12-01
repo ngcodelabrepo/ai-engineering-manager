@@ -3,6 +3,7 @@ import { AuditModule } from "./audit/audit.module.js";
 import { CoreModule, type CoreDeps } from "./core.module.js";
 import { HealthController } from "./health/health.controller.js";
 import { IdentityModule } from "./identity/identity.module.js";
+import { ProjectsModule } from "./projects/projects.module.js";
 
 /**
  * Root module. Feature modules (identity, projects, audit, ...) are added ticket by ticket,
@@ -13,7 +14,7 @@ export class AppModule {
   static forRoot(deps: CoreDeps): DynamicModule {
     return {
       module: AppModule,
-      imports: [CoreModule.forRoot(deps), AuditModule, IdentityModule],
+      imports: [CoreModule.forRoot(deps), AuditModule, IdentityModule, ProjectsModule],
       controllers: [HealthController],
     };
   }

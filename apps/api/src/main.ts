@@ -4,12 +4,17 @@ import { AppModule } from "./app.module.js";
 import { loadConfig } from "./config.js";
 import { createDb, createPool } from "./db/client.js";
 import { JwtVerifier } from "./identity/jwt.js";
+import { S3Storage, s3ConfigFromEnv } from "./storage/storage.js";
 
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
   const pool = createPool(config.databaseUrl);
   const app = await NestFactory.create(
-    AppModule.forRoot({ db: createDb(pool), verifier: new JwtVerifier(config.auth0) }),
+    AppModule.forRoot({
+      db: createDb(pool),
+      verifier: new JwtVerifier(config.auth0),
+      storage: new S3Storage(s3ConfigFromEnv()),
+    }),
   );
   app.setGlobalPrefix("api/v1");
   app.enableShutdownHooks();

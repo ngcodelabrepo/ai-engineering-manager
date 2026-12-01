@@ -9,6 +9,7 @@ import { AppModule } from "../app.module.js";
 import { migrationsFolder, type Db } from "../db/client.js";
 import * as schema from "../db/schema.js";
 import { RequirePermission } from "../identity/decorators.js";
+import type { Storage } from "../storage/storage.js";
 import { createTestAuth } from "./auth-fixtures.js";
 
 /** Test-only route guarded by an MFA-requiring permission. */
@@ -30,9 +31,16 @@ export async function startTestApp() {
   const db = drizzle(pglite, { schema });
   await migrate(db, { migrationsFolder });
   const auth = await createTestAuth();
+  const presigned: Array<{ key: string; contentType: string; sizeBytes: number }> = [];
+  const storage: Storage = {
+    presignPut: async (key, contentType, sizeBytes) => {
+      presigned.push({ key, contentType, sizeBytes });
+      return `https://storage.test/${key}?signature=fake`;
+    },
+  };
 
   @Module({
-    imports: [AppModule.forRoot({ db: db as unknown as Db, verifier: auth.verifier })],
+    imports: [AppModule.forRoot({ db: db as unknown as Db, verifier: auth.verifier, storage })],
     controllers: [ProbeController],
   })
   class TestModule {}
@@ -64,6 +72,7 @@ export async function startTestApp() {
   return {
     call,
     token: auth.token,
+    presigned,
     /** Direct database access for tests that must bypass the API (e.g. tampering). */
     pglite,
     db: db as unknown as Db,
