@@ -1,0 +1,81 @@
+{
+  "milestone": "M0 Foundations",
+  "description": "Login, org/project CRUD, audit chain, CI green, staging live",
+  "tickets": [
+    {
+      "id": "M0-1",
+      "title": "Monorepo scaffold (pnpm + Turborepo: api, web, workers, mobile, shared)",
+      "size": "S",
+      "depends": [],
+      "acceptance": ["pnpm build && pnpm test green in CI", "Flutter app analyzes and tests in CI"]
+    },
+    {
+      "id": "M0-2",
+      "title": "Platform CI pipeline (SAST, dependency scan, branch protection)",
+      "size": "S",
+      "depends": ["M0-1"],
+      "acceptance": [
+        "Lint, typecheck, Vitest, SAST and dependency scan run on every PR",
+        "Branch protection on main requires CI and one review"
+      ]
+    },
+    {
+      "id": "M0-9",
+      "title": "Local dev environment (docker compose: Postgres, Redis, Temporal dev server, S3-compatible storage)",
+      "size": "S",
+      "depends": ["M0-1"],
+      "acceptance": [
+        "docker compose up starts all services with health checks",
+        "README documents the one-command local setup"
+      ]
+    },
+    {
+      "id": "M0-7",
+      "title": "Temporal + workers bootstrap with a sample workflow and OpenTelemetry tracing",
+      "size": "S",
+      "depends": ["M0-9"],
+      "acceptance": ["Workflow survives a worker restart mid-run (test)"]
+    },
+    {
+      "id": "M0-4",
+      "title": "Identity module: OIDC login, orgs, memberships, RBAC guards",
+      "size": "M",
+      "depends": ["M0-9"],
+      "acceptance": ["Role matrix tests pass", "MFA enforced for approver role"]
+    },
+    {
+      "id": "M0-5",
+      "title": "Audit module: append-only, hash-chained audit_events + verifier job",
+      "size": "M",
+      "depends": ["M0-4"],
+      "acceptance": [
+        "Tampering with a row fails verification",
+        "DB role has no UPDATE/DELETE on audit_events"
+      ]
+    },
+    {
+      "id": "M0-6",
+      "title": "Projects module: projects, versioned requirements, tech preferences, attachments",
+      "size": "M",
+      "depends": ["M0-4"],
+      "acceptance": [
+        "CRUD and versioning tests pass",
+        "Hard-constraint flag stored on tech preferences"
+      ]
+    },
+    {
+      "id": "M0-8",
+      "title": "Web shell: auth, project list, project workspace skeleton",
+      "size": "M",
+      "depends": ["M0-4", "M0-6"],
+      "acceptance": ["Playwright: log in -> create project -> see it listed"]
+    },
+    {
+      "id": "M0-3",
+      "title": "Terraform for staging (VPC, RDS, Redis, S3, ECS; secrets from GitHub environments)",
+      "size": "M",
+      "depends": ["M0-8"],
+      "acceptance": ["terraform plan clean", "Staging reachable over HTTPS"]
+    }
+  ]
+}

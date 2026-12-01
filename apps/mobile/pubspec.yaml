@@ -1,0 +1,22 @@
+name: aiem_mobile
+description: AI Engineering Manager companion app (monitoring and approvals).
+publish_to: "none"
+version: 0.0.1+1
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+# Riverpod, GoRouter, Dio and Freezed are added in Milestone MD (flutter pub add),
+# so their versions are resolved against pub.dev at that time.
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
