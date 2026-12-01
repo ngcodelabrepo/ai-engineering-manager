@@ -48,3 +48,4 @@ export const memberships = identity.table(
 export type User = typeof users.$inferSelect;
 export type Organization = typeof organizations.$inferSelect;
 export type Membership = typeof memberships.$inferSelect;
+export * from "../audit/audit.schema.js";

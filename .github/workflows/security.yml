@@ -60,10 +60,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Scan full git history
-        run: >
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest
-          git /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
+      - name: Scan commits (PR - its own commits; main/schedule - full history of main)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then range="$BASE_SHA..$HEAD_SHA"; else range="HEAD"; fi
+          echo "scanning $range"
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
+            git /repo --config /repo/.gitleaks.toml --log-opts="$range" \
+            --redact --verbose --exit-code 1
 
   dependency-review:
     name: Dependency review (new packages in this PR)

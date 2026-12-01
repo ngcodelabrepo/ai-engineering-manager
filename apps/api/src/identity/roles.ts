@@ -10,6 +10,7 @@ export const PERMISSIONS = {
   "org:read": { mfa: false },
   "org:manage_members": { mfa: false },
   "org:delete": { mfa: true },
+  "audit:read": { mfa: false },
   "project:read": { mfa: false },
   "project:write": { mfa: false },
   "decision:approve": { mfa: true },
@@ -23,7 +24,7 @@ const ALL = Object.keys(PERMISSIONS) as Permission[];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: ALL,
-  admin: ["org:read", "org:manage_members", "project:read", "project:write"],
+  admin: ["org:read", "org:manage_members", "audit:read", "project:read", "project:write"],
   approver: ["org:read", "project:read", "decision:approve", "merge:approve", "deploy:production"],
   viewer: ["org:read", "project:read"],
 };

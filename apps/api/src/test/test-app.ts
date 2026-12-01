@@ -64,6 +64,9 @@ export async function startTestApp() {
   return {
     call,
     token: auth.token,
+    /** Direct database access for tests that must bypass the API (e.g. tampering). */
+    pglite,
+    db: db as unknown as Db,
     close: async () => {
       await app.close();
       await pglite.close();
