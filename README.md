@@ -54,6 +54,19 @@ pnpm --filter @aiem/api start    # API on :3001 -> GET /api/v1/health
 cd apps/mobile && flutter test
 ```
 
+## Temporal worker
+
+```sh
+pnpm infra:up
+pnpm --filter @aiem/workers build
+pnpm --filter @aiem/workers start     # worker on the `system` task queue
+pnpm --filter @aiem/workers sample    # in a second terminal: runs the sample workflow
+TEMPORAL_ADDRESS=127.0.0.1:7233 pnpm --filter @aiem/workers test:integration
+```
+
+Watch runs at http://127.0.0.1:8233. Set `OTEL_TRACES_CONSOLE=1` to print spans, or
+`OTEL_EXPORTER_OTLP_ENDPOINT` to send them to a tracing backend.
+
 ## Workflow
 
 One branch and one pull request per ticket. CI must pass and the owner reviews and merges;
