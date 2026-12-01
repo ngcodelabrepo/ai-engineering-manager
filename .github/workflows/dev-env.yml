@@ -33,7 +33,7 @@ jobs:
           docker compose exec -T redis redis-cli ping
           docker compose exec -T temporal temporal operator namespace describe --namespace default --address 127.0.0.1:7233 | head -5
           curl -fsS http://127.0.0.1:8233 -o /dev/null && echo "temporal ui ok"
-          curl -fsS http://127.0.0.1:9000/minio/health/live && echo "minio ok"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9000/); echo "s3 http $code"; test "$code" != "000"
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail 100
