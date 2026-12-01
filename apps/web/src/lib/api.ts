@@ -1,0 +1,96 @@
+import "server-only";
+import { notFound, redirect } from "next/navigation";
+import { getApiToken } from "./session";
+import { loginUrl, stepUpLoginUrl } from "./step-up";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | undefined,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const API_URL = () => process.env.API_URL ?? "http://127.0.0.1:3001/api/v1";
+
+/**
+ * Calls the platform API from the server with the caller's access token. Browsers never
+ * see the token. Throws ApiError for non-2xx responses.
+ */
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<T> {
+  const token = await getApiToken();
+  if (!token) throw new ApiError(401, "unauthenticated", "not signed in");
+  const res = await fetch(API_URL() + path, {
+    method: init.method ?? "GET",
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    cache: "no-store",
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : undefined;
+  if (!res.ok) {
+    const code = data?.code ?? data?.message?.code;
+    const message =
+      typeof data?.message === "string" ? data.message : (data?.message?.message ?? res.statusText);
+    throw new ApiError(res.status, code, message);
+  }
+  return data as T;
+}
+
+/**
+ * Turns API errors on page loads into the right navigation: sign in again, step up to MFA,
+ * or a 404 for things the caller may not see. Anything else is rethrown.
+ */
+export function handlePageError(err: unknown, currentPath: string): never {
+  if (err instanceof ApiError) {
+    if (err.status === 401) redirect(loginUrl(currentPath));
+    if (err.status === 403 && err.code === "mfa_required") redirect(stepUpLoginUrl(currentPath));
+    if (err.status === 403 || err.status === 404) notFound();
+  }
+  throw err;
+}
+
+// Shapes returned by the API (subset used by the web app).
+export interface Org {
+  id: string;
+  name: string;
+  slug: string;
+  role: string;
+}
+export interface Me {
+  user: { id: string; email: string | null; name: string | null };
+  organizations: Org[];
+}
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  autonomyMode: string;
+  status: string;
+  createdAt: string;
+}
+export interface Member {
+  userId: string;
+  email: string | null;
+  name: string | null;
+  role: string;
+}
+export interface Requirement {
+  requirementId: string;
+  kind: string;
+  version: number;
+  body: string;
+}
+export interface TechPreference {
+  layer: string;
+  preference: string;
+  isHardConstraint: boolean;
+}

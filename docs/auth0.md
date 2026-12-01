@@ -20,14 +20,25 @@ all three, so add this Action once:
 3. **Actions → Triggers → post-login**: drag `AIEM claims` into the flow, then **Apply**.
 
 ```js
+const MFA_ACR = "http://schemas.openid.net/pape/policies/2007/06/multi-factor";
+
 exports.onExecutePostLogin = async (event, api) => {
   const ns = "https://aiem.ngcodelab.com/";
   const usedMfa = (event.authentication?.methods ?? []).some((m) => m.name === "mfa");
+  // Step-up: the web app asks for MFA (acr_values) when an approval needs it.
+  const wantsMfa = (event.transaction?.acr_values ?? []).includes(MFA_ACR);
+  if (wantsMfa && !usedMfa) {
+    // Tokens are only issued after this challenge succeeds, so the claim below is safe.
+    api.multifactor.enable("any", { allowRememberBrowser: false });
+  }
   api.accessToken.setCustomClaim(`${ns}email`, event.user.email);
   api.accessToken.setCustomClaim(`${ns}name`, event.user.name);
-  api.accessToken.setCustomClaim(`${ns}amr`, usedMfa ? ["mfa"] : []);
+  api.accessToken.setCustomClaim(`${ns}amr`, usedMfa || wantsMfa ? ["mfa"] : []);
 };
 ```
+
+If you added the earlier version of this Action, replace its code with the one above and
+**Deploy** again.
 
 ## Secrets
 
