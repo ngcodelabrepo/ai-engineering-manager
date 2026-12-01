@@ -14,17 +14,18 @@ export interface S3StorageConfig {
   endpoint?: string;
   region: string;
   bucket: string;
-  accessKeyId?: string;
-  secretAccessKey?: string;
+  /** Static credentials for local SeaweedFS; omit in AWS to use the task role. */
+  credentials?: { accessKeyId: string; secretAccessKey: string };
 }
 
 export function s3ConfigFromEnv(env: NodeJS.ProcessEnv = process.env): S3StorageConfig {
+  const id = env.S3_ACCESS_KEY;
+  const key = env.S3_SECRET_KEY;
   return {
     endpoint: env.S3_ENDPOINT || undefined,
     region: env.S3_REGION ?? "us-east-1",
     bucket: env.S3_BUCKET ?? "aiem-local",
-    accessKeyId: env.S3_ACCESS_KEY || undefined,
-    secretAccessKey: env.S3_SECRET_KEY || undefined,
+    credentials: id && key ? { accessKeyId: id, secretAccessKey: key } : undefined,
   };
 }
 
@@ -37,10 +38,7 @@ export class S3Storage implements Storage {
       region: config.region,
       endpoint: config.endpoint,
       forcePathStyle: true,
-      credentials:
-        config.accessKeyId && config.secretAccessKey
-          ? { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey }
-          : undefined,
+      credentials: config.credentials,
     });
   }
 

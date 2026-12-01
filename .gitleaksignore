@@ -1,0 +1,3 @@
+# False positive: an environment-variable reference (`env.S3_SECRET_KEY`), not a secret.
+# The code was restructured in the next commit; this fingerprint covers the earlier commit only.
+32b51f943de448dba0644e5b9f9118ecd9941a3f:apps/api/src/storage/storage.ts:generic-api-key:27
