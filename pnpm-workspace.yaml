@@ -2,3 +2,11 @@ packages:
   - "apps/*"
   - "packages/*"
   # apps/mobile is a Flutter project (no package.json), so pnpm skips it.
+
+# Supply-chain hardening (enforced by the Security workflow's Semgrep rules).
+# Wait 7 days before installing newly published versions; add urgent fixes to minimumReleaseAgeExclude.
+minimumReleaseAge: 10080
+# Transitive dependencies may only come from the registry, not git URLs or tarballs.
+blockExoticSubdeps: true
+# Refuse updates that weaken a package's publishing trust (e.g. losing provenance).
+trustPolicy: no-downgrade
