@@ -1,0 +1,42 @@
+name: Dev environment
+
+on:
+  pull_request:
+    paths:
+      - docker-compose.yml
+      - .env.example
+      - .github/workflows/dev-env.yml
+  push:
+    branches: [main]
+    paths:
+      - docker-compose.yml
+
+permissions:
+  contents: read
+
+jobs:
+  compose-up:
+    name: docker compose up (all services healthy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: cp .env.example .env
+      - name: Start stack and wait for every health check
+        run: docker compose up -d --wait --wait-timeout 240
+      - name: Show service status
+        if: always()
+        run: docker compose ps
+      - name: Probe each service from the host
+        run: |
+          docker compose exec -T postgres psql -U aiem -d aiem -c 'select 1' -tA
+          docker compose exec -T redis redis-cli ping
+          docker compose exec -T temporal temporal operator namespace describe --namespace default --address 127.0.0.1:7233 | head -5
+          curl -fsS http://127.0.0.1:8233 -o /dev/null && echo "temporal ui ok"
+          curl -fsS http://127.0.0.1:9000/minio/health/live && echo "minio ok"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 100
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
