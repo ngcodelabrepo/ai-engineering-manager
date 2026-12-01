@@ -97,9 +97,13 @@ jobs:
           pnpm --filter @aiem/api db:migrate
           docker compose exec -T postgres psql -U aiem -d aiem -tAc "select count(*) from information_schema.tables where table_schema = 'identity'" | grep -qx 3
           pnpm --filter @aiem/api audit:verify
-          if docker compose exec -T postgres psql -U aiem -d aiem -c "delete from audit.audit_events"; then
-            echo "audit_events accepted a DELETE"; exit 1
-          fi
+          psql_q() { docker compose exec -T postgres psql -U aiem -d aiem -v ON_ERROR_STOP=1 -c "$1"; }
+          # Row triggers only fire on matching rows, so insert one before probing.
+          psql_q "insert into audit.audit_events (occurred_at, actor_type, actor_id, action, subject_type, subject_id, prev_hash, hash) values (now(), 'system', 'ci', 'ci.probe', 'ci', '1', repeat('0', 64), repeat('a', 64))"
+          for stmt in "delete from audit.audit_events" "update audit.audit_events set action = 'x'" "truncate audit.audit_events"; do
+            if psql_q "$stmt"; then echo "audit_events accepted: $stmt"; exit 1; fi
+          done
+          echo "audit_events rejected UPDATE, DELETE and TRUNCATE"
       - name: Schema matches migrations (no ungenerated changes)
         run: |
           pnpm --filter @aiem/api db:generate
