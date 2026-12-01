@@ -1,0 +1,72 @@
+import "reflect-metadata";
+import { PGlite } from "@electric-sql/pglite";
+import { Controller, Module, Param, Post, type INestApplication } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import type { AddressInfo } from "node:net";
+import { AppModule } from "../app.module.js";
+import { migrationsFolder, type Db } from "../db/client.js";
+import * as schema from "../db/schema.js";
+import { RequirePermission } from "../identity/decorators.js";
+import { createTestAuth } from "./auth-fixtures.js";
+
+/** Test-only route guarded by an MFA-requiring permission. */
+@Controller("test")
+class ProbeController {
+  @Post("orgs/:orgId/approve")
+  @RequirePermission("decision:approve")
+  approve(@Param("orgId") orgId: string) {
+    return { approved: orgId };
+  }
+}
+
+/**
+ * Boots the real API on a random port against PGlite (Postgres compiled to WASM, in-process)
+ * with all migrations applied, and a local token issuer standing in for Auth0.
+ */
+export async function startTestApp() {
+  const pglite = new PGlite();
+  const db = drizzle(pglite, { schema });
+  await migrate(db, { migrationsFolder });
+  const auth = await createTestAuth();
+
+  @Module({
+    imports: [AppModule.forRoot({ db: db as unknown as Db, verifier: auth.verifier })],
+    controllers: [ProbeController],
+  })
+  class TestModule {}
+
+  const app: INestApplication = await NestFactory.create(TestModule, { logger: false });
+  app.setGlobalPrefix("api/v1");
+  await app.listen(0, "127.0.0.1");
+  const { port } = app.getHttpServer().address() as AddressInfo;
+  const base = `http://127.0.0.1:${port}/api/v1`;
+
+  async function call(
+    method: string,
+    path: string,
+    opts: { token?: string; body?: unknown } = {},
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper: assertions read arbitrary JSON
+  ): Promise<{ status: number; body: any }> {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
+        ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : undefined };
+  }
+
+  return {
+    call,
+    token: auth.token,
+    close: async () => {
+      await app.close();
+      await pglite.close();
+    },
+  };
+}

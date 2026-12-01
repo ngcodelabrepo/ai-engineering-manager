@@ -1,0 +1,9 @@
+# Gitleaks configuration: default rules plus narrow, documented allowlist entries.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public identifiers that match generic secret patterns"
+# Auth0 client ID of the 'AIEM Web' application. Public by design (sent in every browser
+# login redirect); the client secret is never committed.
+regexes = ['''bqPcrH9o66k9QLuZoE1W5rsG0PK6TXul''']
