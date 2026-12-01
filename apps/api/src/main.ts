@@ -3,6 +3,7 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module.js";
 import { loadConfig } from "./config.js";
 import { createDb, createPool } from "./db/client.js";
+import { createLocalJWKSet, type JSONWebKeySet } from "jose";
 import { JwtVerifier } from "./identity/jwt.js";
 import { S3Storage, s3ConfigFromEnv } from "./storage/storage.js";
 
@@ -12,7 +13,9 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(
     AppModule.forRoot({
       db: createDb(pool),
-      verifier: new JwtVerifier(config.auth0),
+      verifier: config.auth0.localJwks
+        ? new JwtVerifier(config.auth0, createLocalJWKSet(config.auth0.localJwks as JSONWebKeySet))
+        : new JwtVerifier(config.auth0),
       storage: new S3Storage(s3ConfigFromEnv()),
     }),
   );

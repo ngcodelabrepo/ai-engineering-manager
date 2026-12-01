@@ -80,6 +80,21 @@ admins read it at `GET /api/v1/orgs/:orgId/audit`.
 Schema changes: edit `src/db/schema.ts`, then `pnpm --filter @aiem/api db:generate` and commit
 the SQL in `apps/api/drizzle`.
 
+## Web app
+
+```sh
+# .env needs AUTH0_CLIENT_SECRET (from the Auth0 dashboard) and AUTH0_SECRET:
+#   openssl rand -hex 32
+pnpm --filter @aiem/web dev          # http://localhost:3000, API on :3001
+```
+
+Log in at http://localhost:3000. Pages are server-rendered; the access token never reaches the
+browser. An API `mfa_required` answer sends the user through Auth0 again with MFA
+(`acr_values`), then back to the page.
+
+End-to-end tests run without Auth0 in a test-only mode (`AIEM_E2E=1` plus a throwaway key from
+`scripts/e2e-keys.mjs`); CI's `Web e2e (Playwright)` job shows the full setup.
+
 ## Temporal worker
 
 ```sh

@@ -111,3 +111,48 @@ jobs:
           test -z "$(git status --porcelain apps/api/drizzle)"
       - if: always()
         run: docker compose down -v
+
+  web-e2e:
+    name: Web e2e (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgres://aiem:aiem_local_only@127.0.0.1:5432/aiem
+      AUTH0_DOMAIN: e2e.aiem.test
+      AUTH0_AUDIENCE: https://api.aiem.ngcodelab.com
+      API_URL: http://127.0.0.1:3001/api/v1
+      AIEM_E2E: "1"
+      # Placeholders so the Auth0 SDK initialises; real Auth0 is not used in test mode.
+      AUTH0_CLIENT_ID: e2e-client
+      AUTH0_CLIENT_SECRET: e2e-not-a-secret
+      AUTH0_SECRET: e2e-cookie-key-0123456789abcdef0123456789abcdef
+      APP_BASE_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: docker compose up -d --wait --wait-timeout 120 postgres
+      - name: Throwaway signing keys for test-mode login
+        run: node scripts/e2e-keys.mjs >> "$GITHUB_ENV"
+      - run: pnpm turbo run build --filter=@aiem/api --filter=@aiem/web
+      - run: pnpm --filter @aiem/api db:migrate
+      - name: Start API and web
+        run: |
+          nohup pnpm --filter @aiem/api start > api.log 2>&1 &
+          nohup pnpm --filter @aiem/web start > web.log 2>&1 &
+          for url in http://127.0.0.1:3001/api/v1/health http://127.0.0.1:3000/; do
+            for i in $(seq 1 60); do curl -fsS -o /dev/null "$url" && break; sleep 1; done
+            curl -fsS -o /dev/null "$url"
+          done
+      - run: pnpm --filter @aiem/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @aiem/web e2e
+      - name: Server logs on failure
+        if: failure()
+        run: tail -n 100 api.log web.log
+      - if: always()
+        run: docker compose down -v
