@@ -12,8 +12,22 @@
     {
       "idx": 1,
       "version": "7",
-      "when": 1796140599860,
-      "tag": "0001_projects",
+      "when": 1796140592462,
+      "tag": "0001_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796140593146,
+      "tag": "0002_audit_append_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796141550441,
+      "tag": "0003_projects",
       "breakpoints": true
     }
   ]
