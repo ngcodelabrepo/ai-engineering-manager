@@ -63,7 +63,7 @@ jobs:
       - name: Scan full git history
         run: >
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest
-          git /repo --redact --verbose --exit-code 1
+          git /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
 
   dependency-review:
     name: Dependency review (new packages in this PR)
