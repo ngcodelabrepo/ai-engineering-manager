@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Inject,
   Param,
   Patch,
@@ -66,7 +67,12 @@ export class ProjectsController {
 
   @Patch(":projectId")
   @RequirePermission("project:write")
-  update(@Param("orgId") orgId: string, @Param("projectId") projectId: string, @Body() body: Json) {
+  update(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("projectId") projectId: string,
+    @Body() body: Json,
+  ) {
     const { autonomyMode, status } = body ?? {};
     if (autonomyMode !== undefined && !isAutonomyMode(autonomyMode)) {
       throw new UnprocessableEntityException("autonomyMode is invalid");
@@ -75,7 +81,7 @@ export class ProjectsController {
       throw new UnprocessableEntityException("status is invalid");
     }
     const description = body?.description;
-    return this.projects.update(orgId, projectId, {
+    return this.projects.update(orgId, projectId, user.id, {
       name: optionalText(body, "name", 200),
       description: description === undefined ? undefined : String(description),
       autonomyMode,
@@ -146,6 +152,7 @@ export class ProjectsController {
   @Put(":projectId/tech-preferences/:layer")
   @RequirePermission("project:write")
   setTechPreference(
+    @CurrentUser() user: User,
     @Param("orgId") orgId: string,
     @Param("projectId") projectId: string,
     @Param("layer") layer: string,
@@ -156,7 +163,7 @@ export class ProjectsController {
     if (hard !== undefined && typeof hard !== "boolean") {
       throw new UnprocessableEntityException("isHardConstraint must be a boolean");
     }
-    return this.projects.setTechPreference(orgId, projectId, {
+    return this.projects.setTechPreference(orgId, projectId, user.id, {
       layer,
       preference: text(body, "preference", 500),
       isHardConstraint: hard ?? false,
@@ -188,6 +195,19 @@ export class ProjectsController {
       contentType: text(body, "contentType", 255),
       sizeBytes: size,
     });
+  }
+
+  /** Call after the PUT to the upload URL succeeds; verifies the object and marks it uploaded. */
+  @Post(":projectId/attachments/:attachmentId/confirm")
+  @RequirePermission("project:write")
+  @HttpCode(200)
+  confirmAttachment(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("projectId") projectId: string,
+    @Param("attachmentId") attachmentId: string,
+  ) {
+    return this.projects.confirmAttachment(orgId, projectId, attachmentId, user.id);
   }
 
   @Get(":projectId/attachments")

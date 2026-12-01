@@ -1,10 +1,20 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  NotFound,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /** Object storage used for attachments, reports and transcripts. */
 export interface Storage {
   /** Returns a short-lived URL the client uses to PUT the file directly to storage. */
   presignPut(key: string, contentType: string, sizeBytes: number): Promise<string>;
+  /** Size of a stored object, or null if it does not exist. */
+  head(key: string): Promise<{ sizeBytes: number } | null>;
+  /** Deletes an object; succeeds if it is already gone. */
+  delete(key: string): Promise<void>;
 }
 
 /** Nest injection token for the Storage implementation. */
@@ -56,5 +66,21 @@ export class S3Storage implements Storage {
       }),
       { expiresIn: 900 },
     );
+  }
+
+  async head(key: string): Promise<{ sizeBytes: number } | null> {
+    try {
+      const res = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }),
+      );
+      return { sizeBytes: res.ContentLength ?? 0 };
+    } catch (err) {
+      if (err instanceof NotFound || (err as { name?: string }).name === "NotFound") return null;
+      throw err;
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.config.bucket, Key: key }));
   }
 }

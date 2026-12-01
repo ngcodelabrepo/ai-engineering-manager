@@ -98,6 +98,11 @@ export const techPreferences = projectsSchema.table(
   (t) => [unique("tech_preference_layer_unique").on(t.projectId, t.layer)],
 );
 
+export const attachmentStatusEnum = projectsSchema.enum("attachment_status", [
+  "pending",
+  "uploaded",
+]);
+
 export const attachments = projectsSchema.table(
   "project_attachments",
   {
@@ -109,6 +114,9 @@ export const attachments = projectsSchema.table(
     contentType: text("content_type").notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     storageKey: text("storage_key").notNull().unique(),
+    /** pending until the client confirms the upload and the object is verified in storage. */
+    status: attachmentStatusEnum("status").notNull().default("pending"),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
     uploadedBy: uuid("uploaded_by")
       .notNull()
       .references(() => users.id),

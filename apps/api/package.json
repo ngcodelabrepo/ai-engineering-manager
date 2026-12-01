@@ -12,7 +12,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/db/migrate.js",
-    "audit:verify": "node dist/audit/verify.js"
+    "audit:verify": "node dist/audit/verify.js",
+    "attachments:cleanup": "node dist/projects/cleanup.js"
   },
   "dependencies": {
     "@aiem/shared": "workspace:*",

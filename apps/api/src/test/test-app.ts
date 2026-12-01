@@ -32,10 +32,16 @@ export async function startTestApp() {
   await migrate(db, { migrationsFolder });
   const auth = await createTestAuth();
   const presigned: Array<{ key: string; contentType: string; sizeBytes: number }> = [];
+  /** In-memory object store: tests "upload" by setting objects.set(key, sizeBytes). */
+  const objects = new Map<string, number>();
   const storage: Storage = {
     presignPut: async (key, contentType, sizeBytes) => {
       presigned.push({ key, contentType, sizeBytes });
       return `https://storage.test/${key}?signature=fake`;
+    },
+    head: async (key) => (objects.has(key) ? { sizeBytes: objects.get(key)! } : null),
+    delete: async (key) => {
+      objects.delete(key);
     },
   };
 
@@ -73,6 +79,7 @@ export async function startTestApp() {
     call,
     token: auth.token,
     presigned,
+    objects,
     /** Direct database access for tests that must bypass the API (e.g. tampering). */
     pglite,
     db: db as unknown as Db,

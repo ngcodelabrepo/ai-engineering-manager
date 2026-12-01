@@ -69,7 +69,10 @@ need a multi-factor login. The matrix lives in `apps/api/src/identity/roles.ts`.
 Projects (`/api/v1/orgs/:orgId/projects`): create, list, get and update projects; versioned
 requirements (`PUT .../requirements/:id` adds a new version, `GET .../history` shows all);
 technology preferences per layer with an `isHardConstraint` flag; attachments return a
-presigned S3 upload URL so file bodies never pass through the API.
+presigned S3 upload URL so file bodies never pass through the API. After the upload, call
+`POST .../attachments/:id/confirm`; the API checks the object exists with the declared size and
+marks it `uploaded`. `pnpm --filter @aiem/api attachments:cleanup` removes uploads still
+pending after an hour. Every projects write is recorded in the audit log.
 Audit log: every important change is appended to `audit.audit_events` in the same transaction
 as the change. Rows are hash-chained and the table rejects UPDATE, DELETE and TRUNCATE.
 Check the chain with `DATABASE_URL=... pnpm --filter @aiem/api audit:verify`; owners and
