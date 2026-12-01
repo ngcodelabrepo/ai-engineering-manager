@@ -6,6 +6,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { and, eq, sql } from "drizzle-orm";
+import { AuditService } from "../audit/audit.service.js";
 import { DB, type Db } from "../db/client.js";
 import { memberships, organizations, users, type Organization } from "../db/schema.js";
 import type { Role } from "./roles.js";
@@ -21,7 +22,10 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 @Injectable()
 export class OrgsService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
 
   /** Creates an organisation with the caller as its first owner, in one transaction. */
   async create(ownerId: string, input: { name: string; slug: string }): Promise<Organization> {
@@ -42,6 +46,13 @@ export class OrgsService {
         .values({ name: input.name.trim(), slug: input.slug })
         .returning();
       await tx.insert(memberships).values({ orgId: org!.id, userId: ownerId, role: "owner" });
+      await this.audit.append(tx, {
+        orgId: org!.id,
+        actor: { type: "user", id: ownerId },
+        action: "org.created",
+        subject: { type: "organization", id: org!.id },
+        payload: { name: org!.name, slug: org!.slug },
+      });
       return org!;
     });
   }
@@ -76,7 +87,7 @@ export class OrgsService {
    * Adds an existing platform user (they must have logged in once) by email, or changes the
    * role of a current member. An organisation can never be left without an owner.
    */
-  async setRole(orgId: string, email: string, role: Role): Promise<MemberView> {
+  async setRole(orgId: string, email: string, role: Role, actorId: string): Promise<MemberView> {
     return this.db.transaction(async (tx) => {
       const [user] = await tx.select().from(users).where(eq(users.email, email));
       if (!user) throw new NotFoundException("no user with that email has signed in yet");
@@ -94,11 +105,18 @@ export class OrgsService {
         .insert(memberships)
         .values({ orgId, userId: user.id, role })
         .onConflictDoUpdate({ target: [memberships.orgId, memberships.userId], set: { role } });
+      await this.audit.append(tx, {
+        orgId,
+        actor: { type: "user", id: actorId },
+        action: current ? "member.role_changed" : "member.added",
+        subject: { type: "user", id: user.id },
+        payload: { email: user.email, role, previousRole: current?.role ?? null },
+      });
       return { userId: user.id, email: user.email, name: user.name, role };
     });
   }
 
-  async remove(orgId: string, userId: string): Promise<void> {
+  async remove(orgId: string, userId: string, actorId: string): Promise<void> {
     await this.db.transaction(async (tx) => {
       const [current] = await tx
         .select({ role: memberships.role })
@@ -110,6 +128,13 @@ export class OrgsService {
       await tx
         .delete(memberships)
         .where(and(eq(memberships.orgId, orgId), eq(memberships.userId, userId)));
+      await this.audit.append(tx, {
+        orgId,
+        actor: { type: "user", id: actorId },
+        action: "member.removed",
+        subject: { type: "user", id: userId },
+        payload: { previousRole: current.role },
+      });
     });
   }
 

@@ -96,6 +96,10 @@ jobs:
           pnpm --filter @aiem/api db:migrate
           pnpm --filter @aiem/api db:migrate
           docker compose exec -T postgres psql -U aiem -d aiem -tAc "select count(*) from information_schema.tables where table_schema = 'identity'" | grep -qx 3
+          pnpm --filter @aiem/api audit:verify
+          if docker compose exec -T postgres psql -U aiem -d aiem -c "delete from audit.audit_events"; then
+            echo "audit_events accepted a DELETE"; exit 1
+          fi
       - name: Schema matches migrations (no ungenerated changes)
         run: |
           pnpm --filter @aiem/api db:generate

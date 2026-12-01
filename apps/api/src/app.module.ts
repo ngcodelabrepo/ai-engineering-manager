@@ -1,4 +1,5 @@
 import { Module, type DynamicModule } from "@nestjs/common";
+import { AuditModule } from "./audit/audit.module.js";
 import { CoreModule, type CoreDeps } from "./core.module.js";
 import { HealthController } from "./health/health.controller.js";
 import { IdentityModule } from "./identity/identity.module.js";
@@ -12,7 +13,7 @@ export class AppModule {
   static forRoot(deps: CoreDeps): DynamicModule {
     return {
       module: AppModule,
-      imports: [CoreModule.forRoot(deps), IdentityModule],
+      imports: [CoreModule.forRoot(deps), AuditModule, IdentityModule],
       controllers: [HealthController],
     };
   }

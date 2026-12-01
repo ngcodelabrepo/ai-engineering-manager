@@ -50,17 +50,25 @@ export class IdentityController {
   /** Add a member (by email) or change their role. */
   @Put("orgs/:orgId/members")
   @RequirePermission("org:manage_members")
-  async setMember(@Param("orgId") orgId: string, @Body() body: Record<string, unknown>) {
+  async setMember(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
     const role = body?.role;
     if (!isRole(role))
       throw new UnprocessableEntityException("role must be owner, admin, approver or viewer");
-    return this.orgs.setRole(orgId, str(body?.email, "email"), role);
+    return this.orgs.setRole(orgId, str(body?.email, "email"), role, user.id);
   }
 
   @Delete("orgs/:orgId/members/:userId")
   @RequirePermission("org:manage_members")
   @HttpCode(204)
-  async removeMember(@Param("orgId") orgId: string, @Param("userId") userId: string) {
-    await this.orgs.remove(orgId, userId);
+  async removeMember(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("userId") userId: string,
+  ) {
+    await this.orgs.remove(orgId, userId, user.id);
   }
 }

@@ -6,6 +6,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   "org:read": ["owner", "admin", "approver", "viewer"],
   "org:manage_members": ["owner", "admin"],
   "org:delete": ["owner"],
+  "audit:read": ["owner", "admin"],
   "project:read": ["owner", "admin", "approver", "viewer"],
   "project:write": ["owner", "admin"],
   "decision:approve": ["owner", "approver"],
