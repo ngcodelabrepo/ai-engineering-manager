@@ -1,0 +1,80 @@
+# Local development infrastructure (ticket M0-9). Not for staging or production.
+# Start: pnpm infra:up   Stop: pnpm infra:down   Reset data: pnpm infra:reset
+# All ports bind to 127.0.0.1 only. Credentials come from .env (see .env.example).
+
+name: aiem
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aiem}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aiem_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-aiem}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  temporal:
+    # Temporal dev server: single process, SQLite persisted to a volume, Web UI on :8233.
+    image: temporalio/temporal:latest
+    # Runs as root so it can write SQLite to the named volume (local dev only).
+    user: "0:0"
+    command:
+      - server
+      - start-dev
+      - --ip
+      - 0.0.0.0
+      - --db-filename
+      - /data/temporal.db
+    ports:
+      - "127.0.0.1:${TEMPORAL_PORT:-7233}:7233"
+      - "127.0.0.1:${TEMPORAL_UI_PORT:-8233}:8233"
+    volumes:
+      - temporal-data:/data
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  s3:
+    # S3-compatible object storage (SeaweedFS) for attachments, reports and transcripts.
+    # Local only: no S3 identities configured, so any access key works. Master UI on :9333.
+    image: chrislusf/seaweedfs:latest
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-ip.bind=0.0.0.0"]
+    ports:
+      - "127.0.0.1:${S3_PORT:-9000}:8333"
+      - "127.0.0.1:${S3_CONSOLE_PORT:-9333}:9333"
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:
+  redis-data:
+  temporal-data:
+  s3-data:

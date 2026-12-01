@@ -21,6 +21,26 @@ The approved architecture and roadmap live in the plan doc (Architecture & Imple
 - Node 22 (`.nvmrc`) and pnpm 10 (`corepack enable`)
 - Flutter stable, for `apps/mobile`
 
+## Local infrastructure
+
+Docker Desktop (or Docker Engine with Compose v2) runs everything the apps depend on:
+
+```sh
+cp .env.example .env
+pnpm infra:up      # Postgres, Redis, Temporal dev server, SeaweedFS (S3); waits until all are healthy
+pnpm infra:down    # stop (data kept)
+pnpm infra:reset   # stop and delete all local data
+```
+
+| Service             | Address                           |
+| ------------------- | --------------------------------- |
+| PostgreSQL 17       | `127.0.0.1:5432` (user/db `aiem`) |
+| Redis 7             | `127.0.0.1:6379`                  |
+| Temporal (gRPC)     | `127.0.0.1:7233`                  |
+| Temporal Web UI     | http://127.0.0.1:8233             |
+| S3 API (SeaweedFS)  | http://127.0.0.1:9000             |
+| SeaweedFS master UI | http://127.0.0.1:9333             |
+
 ## Commands
 
 ```sh
