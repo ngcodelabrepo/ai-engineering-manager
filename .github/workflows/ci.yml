@@ -73,3 +73,33 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  api-migrations:
+    name: API migrations (real Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: docker compose up -d --wait --wait-timeout 120 postgres
+      - run: pnpm turbo run build --filter=@aiem/api
+      - name: Apply migrations twice (second run must be a no-op)
+        env:
+          DATABASE_URL: postgres://aiem:aiem_local_only@127.0.0.1:5432/aiem
+        run: |
+          pnpm --filter @aiem/api db:migrate
+          pnpm --filter @aiem/api db:migrate
+          docker compose exec -T postgres psql -U aiem -d aiem -tAc "select count(*) from information_schema.tables where table_schema = 'identity'" | grep -qx 3
+      - name: Schema matches migrations (no ungenerated changes)
+        run: |
+          pnpm --filter @aiem/api db:generate
+          git diff --exit-code apps/api/drizzle
+          test -z "$(git status --porcelain apps/api/drizzle)"
+      - if: always()
+        run: docker compose down -v

@@ -1,12 +1,20 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module.js";
+import { loadConfig } from "./config.js";
+import { createDb, createPool } from "./db/client.js";
+import { JwtVerifier } from "./identity/jwt.js";
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const config = loadConfig();
+  const pool = createPool(config.databaseUrl);
+  const app = await NestFactory.create(
+    AppModule.forRoot({ db: createDb(pool), verifier: new JwtVerifier(config.auth0) }),
+  );
   app.setGlobalPrefix("api/v1");
-  const port = Number(process.env.PORT ?? 3001);
-  await app.listen(port);
+  app.enableShutdownHooks();
+  await app.listen(config.port);
+  process.once("SIGTERM", () => void pool.end());
 }
 
 void bootstrap();

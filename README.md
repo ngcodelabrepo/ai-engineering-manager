@@ -54,6 +54,21 @@ pnpm --filter @aiem/api start    # API on :3001 -> GET /api/v1/health
 cd apps/mobile && flutter test
 ```
 
+## API
+
+```sh
+pnpm infra:up
+pnpm --filter @aiem/api build
+DATABASE_URL=postgres://aiem:aiem_local_only@127.0.0.1:5432/aiem pnpm --filter @aiem/api db:migrate
+pnpm --filter @aiem/api start   # reads .env values from your shell; see .env.example
+```
+
+Every route except `GET /api/v1/health` needs an Auth0 access token for `AUTH0_AUDIENCE`.
+Roles are per organisation (owner, admin, approver, viewer); approval-type permissions also
+need a multi-factor login. The matrix lives in `apps/api/src/identity/roles.ts`.
+Schema changes: edit `src/db/schema.ts`, then `pnpm --filter @aiem/api db:generate` and commit
+the SQL in `apps/api/drizzle`.
+
 ## Temporal worker
 
 ```sh

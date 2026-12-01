@@ -1,11 +1,19 @@
-import { Module } from "@nestjs/common";
+import { Module, type DynamicModule } from "@nestjs/common";
+import { CoreModule, type CoreDeps } from "./core.module.js";
 import { HealthController } from "./health/health.controller.js";
+import { IdentityModule } from "./identity/identity.module.js";
 
 /**
- * Root module. Feature modules (identity, projects, audit, ...) are added
- * ticket by ticket, each owning its own schema (plan doc, Section 2).
+ * Root module. Feature modules (identity, projects, audit, ...) are added ticket by ticket,
+ * each owning its own Postgres schema (plan doc, Section 2).
  */
-@Module({
-  controllers: [HealthController],
-})
-export class AppModule {}
+@Module({})
+export class AppModule {
+  static forRoot(deps: CoreDeps): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [CoreModule.forRoot(deps), IdentityModule],
+      controllers: [HealthController],
+    };
+  }
+}
