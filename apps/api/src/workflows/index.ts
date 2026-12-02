@@ -23,5 +23,15 @@ const dbSteps = proxyActivities<
 
 /** Architecture discussion: proposals -> challenge -> one revision -> consolidation. */
 export async function architectureWorkflow(input: ArchitectureInput): Promise<"draft" | "failed"> {
-  return architectureProcess({ ...agentSteps, ...dbSteps }, input);
+  // proxyActivities returns a Proxy with no own keys, so spreading it yields {}: list each one.
+  return architectureProcess(
+    {
+      loadContext: agentSteps.loadContext,
+      runAgent: agentSteps.runAgent,
+      recordMessage: dbSteps.recordMessage,
+      complete: dbSteps.complete,
+      fail: dbSteps.fail,
+    },
+    input,
+  );
 }
