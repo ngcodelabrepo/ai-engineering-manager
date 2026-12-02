@@ -161,3 +161,20 @@ td {
   text-align: center;
   padding: 48px 20px;
 }
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+}
+.scroll {
+  overflow-x: auto;
+}
+.scroll table th,
+.scroll table td {
+  vertical-align: top;
+  min-width: 9rem;
+}
+pre.adr {
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+}

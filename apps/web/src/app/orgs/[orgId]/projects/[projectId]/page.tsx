@@ -3,12 +3,14 @@ import {
   api,
   handlePageError,
   type AgentRun,
+  type ArchitectureVersionSummary,
   type Me,
   type Project,
   type Requirement,
   type TechPreference,
 } from "../../../../../lib/api";
 import { AnalyseButton } from "./analysis";
+import { AddRequirementForm, GenerateArchitectureButton } from "./architecture";
 
 export const dynamic = "force-dynamic";
 
@@ -24,14 +26,15 @@ export default async function ProjectPage({
   const { orgId, projectId } = await params;
   const base = `/orgs/${orgId}/projects/${projectId}`;
   let project: Project, requirements: Requirement[], preferences: TechPreference[];
-  let runs: AgentRun[], me: Me;
+  let runs: AgentRun[], me: Me, versions: ArchitectureVersionSummary[];
   try {
-    [project, requirements, preferences, runs, me] = await Promise.all([
+    [project, requirements, preferences, runs, me, versions] = await Promise.all([
       api<Project>(base),
       api<Requirement[]>(`${base}/requirements`),
       api<TechPreference[]>(`${base}/tech-preferences`),
       api<AgentRun[]>(`${base}/agent-runs`),
       api<Me>("/me"),
+      api<ArchitectureVersionSummary[]>(`${base}/architecture`),
     ]);
   } catch (err) {
     handlePageError(err, base);
@@ -73,6 +76,7 @@ export default async function ProjectPage({
             ))}
           </ul>
         )}
+        {canWrite && <AddRequirementForm orgId={orgId} projectId={projectId} />}
       </section>
       <section className="card" aria-label="Requirements analysis">
         <h2>Requirements analysis</h2>
@@ -128,6 +132,26 @@ export default async function ProjectPage({
         )}
         {canWrite && requirements.length > 0 && (
           <AnalyseButton orgId={orgId} projectId={projectId} />
+        )}
+      </section>
+      <section className="card" aria-label="Architecture">
+        <h2>Architecture</h2>
+        {versions.length === 0 ? (
+          <p className="empty">No architecture yet.</p>
+        ) : (
+          <ul className="list" aria-label="Architecture versions">
+            {versions.map((v) => (
+              <li key={v.id}>
+                <Link href={`/orgs/${orgId}/architecture/${v.id}`}>Version {v.number}</Link>
+                <span className="tag">
+                  {v.status === "approved" ? "approved · locked" : v.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {canWrite && requirements.length > 0 && (
+          <GenerateArchitectureButton orgId={orgId} projectId={projectId} />
         )}
       </section>
       <section className="card">

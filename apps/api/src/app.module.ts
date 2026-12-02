@@ -7,6 +7,7 @@ import { HealthController } from "./health/health.controller.js";
 import { IdentityModule } from "./identity/identity.module.js";
 import { GatewayModule } from "./gateway/gateway.module.js";
 import { ModelsModule } from "./models/models.module.js";
+import { PlanningModule } from "./planning/planning.module.js";
 import { ProjectsModule } from "./projects/projects.module.js";
 
 /**
@@ -27,6 +28,7 @@ export class AppModule {
         GatewayModule,
         AgentsModule,
         ArchitectureModule,
+        PlanningModule,
       ],
       controllers: [HealthController],
     };

@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -23,6 +25,7 @@ export const versionStatusEnum = architectureSchema.enum("version_status", [
   "superseded",
   "failed",
 ]);
+/** A locked (approved) version is the source of truth; only one per project at a time. */
 export const decisionStatusEnum = architectureSchema.enum("decision_status", [
   "proposed",
   "approved",
@@ -61,8 +64,15 @@ export const architectureVersions = architectureSchema.table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     lockedAt: timestamp("locked_at", { withTimezone: true }),
+    approvedBy: uuid("approved_by").references(() => users.id),
   },
-  (t) => [uniqueIndex("architecture_versions_project_number_idx").on(t.projectId, t.number)],
+  (t) => [
+    uniqueIndex("architecture_versions_project_number_idx").on(t.projectId, t.number),
+    uniqueIndex("architecture_versions_one_approved_idx")
+      .on(t.projectId)
+      .where(sql`${t.status} = 'approved'`),
+    check("locked_when_approved", sql`${t.status} <> 'approved' or ${t.lockedAt} is not null`),
+  ],
 );
 
 export const decisions = architectureSchema.table(
@@ -81,9 +91,42 @@ export const decisions = architectureSchema.table(
     recommended: text("recommended").notNull(),
     rationale: text("rationale").notNull(),
     dependsOn: text("depends_on").array().notNull().default([]),
+    /** The technology the owner chose; may differ from the AI recommendation. */
+    selected: text("selected"),
+    /** Why it was rejected, or why it needs another look (e.g. a decision it depends on changed). */
+    note: text("note"),
+    /** A person, never an agent: approval requires a user ID (DB check below). */
+    decidedBy: uuid("decided_by").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("decisions_version_category_idx").on(t.versionId, t.category)],
+  (t) => [
+    uniqueIndex("decisions_version_category_idx").on(t.versionId, t.category),
+    check(
+      "approved_by_a_person",
+      sql`${t.status} <> 'approved' or (${t.decidedBy} is not null and ${t.selected} is not null)`,
+    ),
+  ],
+);
+
+/** Architecture Decision Records, written when a version is approved and locked. */
+export const adrs = architectureSchema.table(
+  "adrs",
+  {
+    id: uuid("id").primaryKey().$defaultFn(uuidv7),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => architectureVersions.id, { onDelete: "cascade" }),
+    decisionId: uuid("decision_id")
+      .notNull()
+      .references(() => decisions.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    /** Markdown: status, context, decision, alternatives, consequences. */
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("adrs_version_number_idx").on(t.versionId, t.number)],
 );
 
 /** Spec Part 6.5 justification fields, one row per option. */
