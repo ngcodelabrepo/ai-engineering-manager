@@ -2,6 +2,11 @@ import { Global, Module, type DynamicModule } from "@nestjs/common";
 import { DB, type Db } from "./db/client.js";
 import type { JwtVerifier } from "./identity/jwt.js";
 import { JWT_VERIFIER } from "./identity/tokens.js";
+import { randomBytes } from "node:crypto";
+import { DEFAULT_LIMITS, type BudgetLimits } from "./gateway/budget.js";
+import { BUDGET_LIMITS, GATEWAY_SLEEP, MODEL_PROVIDER } from "./gateway/gateway.service.js";
+import { FakeProvider, type ModelProvider } from "./gateway/provider.js";
+import { RUN_TOKENS, RunTokens } from "./gateway/run-token.js";
 import { STORAGE, type Storage } from "./storage/storage.js";
 
 export interface CoreDeps {
@@ -9,6 +14,13 @@ export interface CoreDeps {
   verifier: JwtVerifier;
   /** Object storage; routes that need it fail with an error when it is not configured. */
   storage?: Storage;
+  /** Model provider; defaults to the free FakeProvider (real calls are opt-in, see main.ts). */
+  modelProvider?: ModelProvider;
+  budgetLimits?: BudgetLimits;
+  /** Signs run-scoped gateway tokens; defaults to a random per-process secret. */
+  runTokens?: RunTokens;
+  /** Backoff wait between retries; tests pass a no-op. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 const notConfigured = () => Promise.reject(new Error("object storage is not configured"));
@@ -29,8 +41,26 @@ export class CoreModule {
         { provide: DB, useValue: deps.db },
         { provide: JWT_VERIFIER, useValue: deps.verifier },
         { provide: STORAGE, useValue: deps.storage ?? unconfiguredStorage },
+        { provide: MODEL_PROVIDER, useValue: deps.modelProvider ?? new FakeProvider() },
+        { provide: BUDGET_LIMITS, useValue: deps.budgetLimits ?? DEFAULT_LIMITS },
+        {
+          provide: RUN_TOKENS,
+          useValue: deps.runTokens ?? new RunTokens(randomBytes(32).toString("hex")),
+        },
+        {
+          provide: GATEWAY_SLEEP,
+          useValue: deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))),
+        },
       ],
-      exports: [DB, JWT_VERIFIER, STORAGE],
+      exports: [
+        DB,
+        JWT_VERIFIER,
+        STORAGE,
+        MODEL_PROVIDER,
+        BUDGET_LIMITS,
+        RUN_TOKENS,
+        GATEWAY_SLEEP,
+      ],
     };
   }
 }
