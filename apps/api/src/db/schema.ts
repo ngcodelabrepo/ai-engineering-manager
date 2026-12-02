@@ -52,3 +52,4 @@ export * from "../audit/audit.schema.js";
 export * from "../projects/projects.schema.js";
 export * from "../models/models.schema.js";
 export * from "../gateway/gateway.schema.js";
+export * from "../agents/agents.schema.js";

@@ -51,7 +51,7 @@ type ScriptFn = (req: ProviderRequest) => ProviderResponse | Promise<ProviderRes
  */
 export class FakeProvider implements ModelProvider {
   readonly name = "fake";
-  readonly live = false;
+  readonly live: boolean = false;
   readonly calls: ProviderRequest[] = [];
   private readonly script: Array<ProviderResponse | ProviderError | ScriptFn> = [];
   /** When set, every unscripted call answers with this (tests). */
@@ -85,7 +85,9 @@ export class FakeProvider implements ModelProvider {
     if (typeof next === "function") return await next(req);
     if (next) return next;
     if (this.fallbackReply) return await this.fallbackReply(req);
-    const text = `[fake ${req.modelId}] placeholder answer`;
+    const text = req.jsonSchema
+      ? JSON.stringify(exampleFor(req.jsonSchema))
+      : `[fake ${req.modelId}] placeholder answer`;
     return {
       content: [{ type: "text", text }],
       stopReason: "end_turn",
@@ -96,5 +98,30 @@ export class FakeProvider implements ModelProvider {
         cacheWriteTokens: 0,
       },
     };
+  }
+}
+
+/**
+ * Smallest value that satisfies a JSON Schema (object/array/string/number/boolean/enum), so
+ * agents can be exercised end to end on the fake model. Arrays get one item.
+ */
+export function exampleFor(schema: Record<string, unknown>): unknown {
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
+  switch (schema.type) {
+    case "object": {
+      const props = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
+      const required = (schema.required ?? Object.keys(props)) as string[];
+      return Object.fromEntries(required.map((k) => [k, exampleFor(props[k] ?? {})]));
+    }
+    case "array":
+      return [exampleFor((schema.items ?? {}) as Record<string, unknown>)];
+    case "integer":
+    case "number":
+      return typeof schema.minimum === "number" ? schema.minimum : 1;
+    case "boolean":
+      return true;
+    case "string":
+    default:
+      return "example";
   }
 }
