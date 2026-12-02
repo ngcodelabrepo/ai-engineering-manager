@@ -26,7 +26,7 @@ export function createArchitectureWorker(opts: {
     connection: opts.connection,
     namespace: opts.namespace,
     taskQueue: opts.taskQueue ?? ARCHITECTURE_TASK_QUEUE,
-    identity: opts.identity,
+    ...(opts.identity ? { identity: opts.identity } : {}),
     workflowsPath: workflowsPath(),
     // Workflow sources import "./x.js"; let the bundler find the .ts file when running from source.
     bundlerOptions: {
