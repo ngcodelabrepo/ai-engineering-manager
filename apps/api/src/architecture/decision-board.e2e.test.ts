@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { startTestApp } from "../test/test-app.js";
+import { PLANNING_RUNNER } from "../planning/runner.js";
 import { WORKFLOW_RUNNER, type InProcessRunner } from "./runner.js";
 
 type Decision = {
@@ -244,8 +245,9 @@ describe("decision board", () => {
 
   it("lets planning past the guard once locked", async () => {
     const res = await app.call("POST", `${base}/plan`, { token: owner });
-    expect(res.status).toBe(501);
+    expect(res.status).toBe(202);
     expect(res.body.architectureVersionId).toBe(v1);
+    await app.get<{ last: Promise<unknown> }>(PLANNING_RUNNER).last;
   });
 
   it("supersedes the previous approved version, keeping one approved per project", async () => {

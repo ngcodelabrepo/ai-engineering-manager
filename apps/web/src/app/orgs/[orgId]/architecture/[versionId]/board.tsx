@@ -1,19 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { approveArchitecture, decide, type ActionState } from "../../../../architecture-actions";
 import type { Decision } from "../../../../../lib/api";
-
-/** Reloads the page every few seconds while the architecture team is still working. */
-export function RefreshWhileGenerating() {
-  const router = useRouter();
-  useEffect(() => {
-    const id = setInterval(() => router.refresh(), 3000);
-    return () => clearInterval(id);
-  }, [router]);
-  return null;
-}
 
 export function DecisionActions({
   orgId,

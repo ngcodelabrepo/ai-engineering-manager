@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import {
   addRequirement,
   startArchitecture,
+  startPlanning,
   type ActionState,
 } from "../../../../architecture-actions";
 
@@ -62,6 +63,35 @@ export function GenerateArchitectureButton({
       ) : (
         <button type="submit" disabled={pending}>
           {pending ? "Starting…" : "Generate architecture"}
+        </button>
+      )}
+      {state.error && (
+        <p role="alert" className="error">
+          {state.error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function GeneratePlanButton({ orgId, projectId }: { orgId: string; projectId: string }) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(
+    startPlanning.bind(null, orgId, projectId),
+    {},
+  );
+  return (
+    <form action={action} className="form">
+      {state.confirm ? (
+        <>
+          <p role="alert">{state.confirm}</p>
+          <input type="hidden" name="confirm" value="yes" />
+          <button type="submit" disabled={pending}>
+            {pending ? "Starting…" : "Confirm and generate"}
+          </button>
+        </>
+      ) : (
+        <button type="submit" disabled={pending}>
+          {pending ? "Starting…" : "Generate tickets"}
         </button>
       )}
       {state.error && (
