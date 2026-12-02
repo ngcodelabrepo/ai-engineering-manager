@@ -85,6 +85,13 @@ capabilities, seeded on start-up from `apps/api/src/models/seed.ts` (taken from 
 Tier policies map capability tiers 1-4 to models (in fallback order) and an effort level;
 owners override them per organisation at `PUT /api/v1/orgs/:orgId/tier-policies/:tier`.
 
+Allocation: workflows never name a model. They call `AllocationService.allocate()` with the
+responsibility (e.g. `feature_implementation`, `code_review`, `solution_architecture`),
+complexity and risk; the rules in `apps/api/src/allocation/rules.ts` pick the tier (reviewer
+always one tier above the implementer, code writers capped at tier 3, retries raise effort then
+tier) and the organisation's tier policy picks the model. Every decision is stored with its
+reasons; try one with `POST /api/v1/orgs/:orgId/allocations/preview`.
+
 ## Web app
 
 ```sh

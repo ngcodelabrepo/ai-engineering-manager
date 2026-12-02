@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
+  index,
   integer,
   jsonb,
   pgSchema,
@@ -94,3 +96,29 @@ export const tierPolicies = modelsSchema.table(
 
 export type ModelRow = typeof models.$inferSelect;
 export type TierPolicyRow = typeof tierPolicies.$inferSelect;
+
+/** Every model allocation, with its inputs and the reasons it was chosen (spec Part 7). */
+export const allocationDecisions = modelsSchema.table(
+  "allocation_decisions",
+  {
+    id: uuid("id").primaryKey().$defaultFn(uuidv7),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    responsibility: text("responsibility").notNull(),
+    input: jsonb("input").$type<Record<string, unknown>>().notNull(),
+    tier: smallint("tier").notNull(),
+    model: text("model").notNull(),
+    fallbacks: text("fallbacks").array().notNull(),
+    effort: effortEnum("effort").notNull(),
+    humanApprovalRequired: boolean("human_approval_required").notNull(),
+    reasons: text("reasons").array().notNull(),
+    /** What the model was allocated for, e.g. ("ticket", id) or ("agent_run", id). */
+    subjectType: text("subject_type"),
+    subjectId: text("subject_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("allocation_decisions_org_idx").on(t.orgId, t.createdAt)],
+);
+
+export type AllocationDecisionRow = typeof allocationDecisions.$inferSelect;
