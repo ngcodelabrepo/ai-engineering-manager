@@ -1,0 +1,100 @@
+import type { TokenUsage } from "./pricing.js";
+
+/** A message in Anthropic Messages API shape (text blocks or strings). */
+export interface GatewayMessage {
+  role: "user" | "assistant";
+  content: string | Array<Record<string, unknown>>;
+}
+
+export interface ProviderRequest {
+  modelId: string;
+  system?: string | Array<Record<string, unknown>>;
+  messages: GatewayMessage[];
+  maxTokens: number;
+  effort?: "low" | "medium" | "high" | "max";
+  /** JSON Schema for structured output (output_config.format). */
+  jsonSchema?: Record<string, unknown>;
+  tools?: Array<Record<string, unknown>>;
+}
+
+export interface ProviderResponse {
+  content: Array<Record<string, unknown>>;
+  stopReason: string | null;
+  usage: TokenUsage;
+}
+
+/** Thrown by providers. `retryable` failures (rate limits, overload, 5xx, network) are retried. */
+export class ProviderError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
+
+export interface ModelProvider {
+  readonly name: string;
+  /** True when calls cost real money. */
+  readonly live: boolean;
+  send(req: ProviderRequest): Promise<ProviderResponse>;
+  /** Exact prompt size in tokens (input side only), used to reserve the budget precisely. */
+  countTokens(req: ProviderRequest): Promise<number>;
+}
+
+type ScriptFn = (req: ProviderRequest) => ProviderResponse | Promise<ProviderResponse>;
+
+/**
+ * Free stand-in used whenever AIEM_MODEL_CALLS is not "on" (and in all tests). Answers with
+ * a deterministic placeholder and plausible token counts, so the whole flow can run at no cost.
+ */
+export class FakeProvider implements ModelProvider {
+  readonly name = "fake";
+  readonly live = false;
+  readonly calls: ProviderRequest[] = [];
+  private readonly script: Array<ProviderResponse | ProviderError | ScriptFn> = [];
+  /** When set, every unscripted call answers with this (tests). */
+  fallbackReply?: ScriptFn;
+
+  /** Queue scripted results (responses, errors, or functions of the request) for tests. */
+  enqueue(...results: Array<ProviderResponse | ProviderError | ScriptFn>): this {
+    this.script.push(...results);
+    return this;
+  }
+
+  /** Clears scripted replies and the fallback (call between tests). */
+  reset(): void {
+    this.script.length = 0;
+    this.fallbackReply = undefined;
+  }
+
+  /** The fake's own token count: about 4 characters per token. */
+  async countTokens(req: ProviderRequest): Promise<number> {
+    const chars =
+      JSON.stringify(req.messages).length +
+      JSON.stringify(req.system ?? "").length +
+      JSON.stringify(req.tools ?? []).length;
+    return Math.ceil(chars / 4);
+  }
+
+  async send(req: ProviderRequest): Promise<ProviderResponse> {
+    this.calls.push(req);
+    const next = this.script.shift();
+    if (next instanceof ProviderError) throw next;
+    if (typeof next === "function") return await next(req);
+    if (next) return next;
+    if (this.fallbackReply) return await this.fallbackReply(req);
+    const text = `[fake ${req.modelId}] placeholder answer`;
+    return {
+      content: [{ type: "text", text }],
+      stopReason: "end_turn",
+      usage: {
+        inputTokens: await this.countTokens(req),
+        outputTokens: Math.min(req.maxTokens, Math.ceil(text.length / 4)),
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      },
+    };
+  }
+}

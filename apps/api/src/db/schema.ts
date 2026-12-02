@@ -51,3 +51,4 @@ export type Membership = typeof memberships.$inferSelect;
 export * from "../audit/audit.schema.js";
 export * from "../projects/projects.schema.js";
 export * from "../models/models.schema.js";
+export * from "../gateway/gateway.schema.js";

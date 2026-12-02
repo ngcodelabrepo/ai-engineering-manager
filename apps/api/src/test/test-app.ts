@@ -9,6 +9,7 @@ import { AppModule } from "../app.module.js";
 import { migrationsFolder, type Db } from "../db/client.js";
 import * as schema from "../db/schema.js";
 import { RequirePermission } from "../identity/decorators.js";
+import type { CoreDeps } from "../core.module.js";
 import type { Storage } from "../storage/storage.js";
 import { createTestAuth } from "./auth-fixtures.js";
 
@@ -26,7 +27,9 @@ class ProbeController {
  * Boots the real API on a random port against PGlite (Postgres compiled to WASM, in-process)
  * with all migrations applied, and a local token issuer standing in for Auth0.
  */
-export async function startTestApp() {
+export async function startTestApp(
+  overrides: Pick<CoreDeps, "modelProvider" | "budgetLimits" | "runTokens"> = {},
+) {
   const pglite = new PGlite();
   const db = drizzle(pglite, { schema });
   await migrate(db, { migrationsFolder });
@@ -46,7 +49,15 @@ export async function startTestApp() {
   };
 
   @Module({
-    imports: [AppModule.forRoot({ db: db as unknown as Db, verifier: auth.verifier, storage })],
+    imports: [
+      AppModule.forRoot({
+        db: db as unknown as Db,
+        verifier: auth.verifier,
+        storage,
+        sleep: async () => undefined,
+        ...overrides,
+      }),
+    ],
     controllers: [ProbeController],
   })
   class TestModule {}
@@ -56,6 +67,25 @@ export async function startTestApp() {
   await app.listen(0, "127.0.0.1");
   const { port } = app.getHttpServer().address() as AddressInfo;
   const base = `http://127.0.0.1:${port}/api/v1`;
+
+  /** Like call(), with arbitrary headers and no bearer token. */
+  async function callWithHeaders(
+    method: string,
+    path: string,
+    opts: { headers?: Record<string, string>; body?: unknown } = {},
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper: assertions read arbitrary JSON
+  ): Promise<{ status: number; body: any }> {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        ...(opts.headers ?? {}),
+        ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : undefined };
+  }
 
   async function call(
     method: string,
@@ -77,6 +107,7 @@ export async function startTestApp() {
 
   return {
     call,
+    callWithHeaders,
     token: auth.token,
     presigned,
     objects,

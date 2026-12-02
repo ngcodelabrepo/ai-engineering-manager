@@ -92,6 +92,20 @@ always one tier above the implementer, code writers capped at tier 3, retries ra
 tier) and the organisation's tier policy picks the model. Every decision is stored with its
 reasons; try one with `POST /api/v1/orgs/:orgId/allocations/preview`.
 
+## Model Gateway and spending
+
+The gateway is the only code that calls Claude. **Real calls are off by default**: unless
+`.env` has `AIEM_MODEL_CALLS=on` (plus `ANTHROPIC_API_KEY`), every agent talks to a free fake
+model. Before each call the gateway gets the exact prompt size, reserves the worst-case cost and
+shrinks `max_tokens` to what the budget allows; it refuses the call (HTTP 402,
+`budget_exceeded`) if too little is left. Limits: US$10 a month per organisation, US$1 per agent
+run, US$5 per ticket (`AIEM_BUDGET_*`). Alerts at 50%, 80% and 100% go to the audit log.
+See spending at `GET /api/v1/orgs/:orgId/costs`.
+
+Workers and sandboxes never hold the API key; they call `POST /api/v1/gateway/messages` with a
+short-lived run token. Use prepaid credits with auto-reload off in the Anthropic Console as the
+outer limit.
+
 ## Web app
 
 ```sh
