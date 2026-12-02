@@ -1,0 +1,142 @@
+{
+  "milestone": "MA Walking skeleton",
+  "description": "One sample TypeScript project: requirements -> approved architecture -> 5 tickets -> at least 3 merged through independent review, in Supervised mode, running locally",
+  "tickets": [
+    {
+      "id": "MA-1",
+      "title": "Model Registry + tier policy tables and admin API",
+      "size": "S",
+      "depends": [],
+      "acceptance": [
+        "Registry seeded from config, editable per org",
+        "Tier policy maps tiers 1-4 to ordered model lists and effort, overridable per org"
+      ]
+    },
+    {
+      "id": "MA-3",
+      "title": "Allocation Service v1 (rules + floors, reviewer one tier above implementer)",
+      "size": "S",
+      "depends": ["MA-1"],
+      "acceptance": [
+        "Unit tests cover each responsibility row of the plan (Part 7.5)",
+        "Decision and reason stored for every allocation",
+        "Implementers capped at Tier 3; reviewer tier strictly above implementer"
+      ]
+    },
+    {
+      "id": "MA-2",
+      "title": "Model Gateway: key custody, run-scoped tokens, retries/backoff, prompt caching, cost ledger",
+      "size": "M",
+      "depends": ["MA-1"],
+      "acceptance": [
+        "Every call writes a model_invocations row with tokens and cost",
+        "Per-run and monthly budget ceilings stop calls (US$5 per run, US$300 per month)",
+        "Anthropic key is read only by the gateway"
+      ]
+    },
+    {
+      "id": "MA-4",
+      "title": "Agent roles + agent runs; reasoning-run executor with structured outputs",
+      "size": "M",
+      "depends": ["MA-2", "MA-3"],
+      "acceptance": [
+        "Product Manager role turns sample requirements into stories and acceptance criteria that match the output schema"
+      ]
+    },
+    {
+      "id": "MA-5",
+      "title": "Architecture workflow (Solution, Backend, Database architects + Technical Lead), one bounded challenge round",
+      "size": "M",
+      "depends": ["MA-4"],
+      "acceptance": ["Produces decisions with options and all justification fields filled"]
+    },
+    {
+      "id": "MA-6",
+      "title": "Decision Board v1: view, approve/reject per decision, approve architecture -> lock + ADRs",
+      "size": "M",
+      "depends": ["MA-5"],
+      "acceptance": [
+        "Ticket generation returns 409 before lock (test)",
+        "AI recommendations never show as approved"
+      ]
+    },
+    {
+      "id": "MA-7",
+      "title": "Planning workflow: epics, tickets, dependency DAG",
+      "size": "M",
+      "depends": ["MA-6"],
+      "acceptance": [
+        "Dependency cycle rejected",
+        "Each ticket links to the locked architecture version"
+      ]
+    },
+    {
+      "id": "MA-8",
+      "title": "GitHub App + git proxy: install, repo link, scoped token minting, webhooks",
+      "size": "M",
+      "depends": [],
+      "acceptance": [
+        "Token can push only to ai/* on the linked repo (integration test against a test repo)"
+      ]
+    },
+    {
+      "id": "MA-9",
+      "title": "Sandbox Runner v1 (local Docker, egress allow-list, limits, TypeScript image)",
+      "size": "L",
+      "depends": [],
+      "acceptance": [
+        "No egress to non-allowed hosts",
+        "No secrets in the container environment",
+        "Killed at timeout"
+      ]
+    },
+    {
+      "id": "MA-10",
+      "title": "Workspace-run executor: Agent SDK in sandbox implements a ticket, runs tests, pushes, opens PR",
+      "size": "L",
+      "depends": ["MA-4", "MA-8", "MA-9"],
+      "acceptance": ["On the sample repo, 3 of 5 seeded tickets produce passing PRs"]
+    },
+    {
+      "id": "MA-11",
+      "title": "Quality gates from CI check runs; independent review run with severity-tagged comments",
+      "size": "M",
+      "depends": ["MA-10"],
+      "acceptance": [
+        "Blocker comment prevents merge",
+        "Reviewer differs from implementer and runs one tier higher (tests)"
+      ]
+    },
+    {
+      "id": "MA-12",
+      "title": "Fix loop + attempt limits + escalation to human",
+      "size": "M",
+      "depends": ["MA-11"],
+      "acceptance": ["After N failed cycles the ticket is Blocked with a summary"]
+    },
+    {
+      "id": "MA-13",
+      "title": "Merge Service + human approval requests (Supervised mode)",
+      "size": "M",
+      "depends": ["MA-11"],
+      "acceptance": [
+        "Merges only with gates green and approval recorded",
+        "Never bypasses branch protection (test with a protected branch)"
+      ]
+    },
+    {
+      "id": "MA-14",
+      "title": "Evaluation harness: sample repos x tickets, scored per role and model",
+      "size": "M",
+      "depends": ["MA-10"],
+      "acceptance": ["Scores stored per role/model", "Regression alert on a drop of more than 10%"]
+    },
+    {
+      "id": "MA-15",
+      "title": "Ticket trace view + live run log in web",
+      "size": "M",
+      "depends": ["MA-10", "MA-13"],
+      "acceptance": ["Ticket page shows branch, commits, PR, runs, costs and review history"]
+    }
+  ]
+}

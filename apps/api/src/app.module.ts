@@ -3,6 +3,7 @@ import { AuditModule } from "./audit/audit.module.js";
 import { CoreModule, type CoreDeps } from "./core.module.js";
 import { HealthController } from "./health/health.controller.js";
 import { IdentityModule } from "./identity/identity.module.js";
+import { ModelsModule } from "./models/models.module.js";
 import { ProjectsModule } from "./projects/projects.module.js";
 
 /**
@@ -14,7 +15,13 @@ export class AppModule {
   static forRoot(deps: CoreDeps): DynamicModule {
     return {
       module: AppModule,
-      imports: [CoreModule.forRoot(deps), AuditModule, IdentityModule, ProjectsModule],
+      imports: [
+        CoreModule.forRoot(deps),
+        AuditModule,
+        IdentityModule,
+        ProjectsModule,
+        ModelsModule,
+      ],
       controllers: [HealthController],
     };
   }
