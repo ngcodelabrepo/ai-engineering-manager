@@ -118,6 +118,24 @@ requirements into user stories with acceptance criteria, missing requirements, o
 and risks (`POST /api/v1/orgs/:orgId/projects/:projectId/analysis`). With real model calls on,
 the first request returns the worst-case cost and the run starts only after you confirm.
 
+## Architecture discussion
+
+`POST /api/v1/orgs/:orgId/projects/:projectId/architecture` starts the architecture team on a
+project: the Solution, Backend and Database architects propose decisions in parallel, the
+Technical Lead challenges them, each architect answers once, and the Technical Lead
+consolidates the final decisions (options with pros, cons, scalability, performance, security,
+operational complexity, cost and compatibility) plus open risks. One round only. Hard-constraint
+tech preferences stay as user-selected decisions. With real model calls on, the first request
+returns the worst-case total for the 8 steps and needs `confirm: true`.
+
+The discussion runs as a Temporal workflow on the API worker, so a restart resumes it:
+
+```sh
+pnpm --filter @aiem/api worker      # alongside the API; needs Temporal (pnpm infra:up)
+```
+
+`AIEM_INPROCESS_WORKFLOWS=1` runs it inside the API instead (quick trials only, not durable).
+
 ## Web app
 
 ```sh

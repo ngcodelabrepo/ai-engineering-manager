@@ -28,7 +28,7 @@ class ProbeController {
  * with all migrations applied, and a local token issuer standing in for Auth0.
  */
 export async function startTestApp(
-  overrides: Pick<CoreDeps, "modelProvider" | "budgetLimits" | "runTokens"> = {},
+  overrides: Pick<CoreDeps, "modelProvider" | "budgetLimits" | "runTokens" | "temporalClient"> = {},
 ) {
   const pglite = new PGlite();
   const db = drizzle(pglite, { schema });
@@ -107,6 +107,8 @@ export async function startTestApp(
 
   return {
     call,
+    /** A provider from the running Nest app (services, runners). */
+    get: <T>(token: unknown): T => app.get(token as never) as T,
     callWithHeaders,
     token: auth.token,
     presigned,

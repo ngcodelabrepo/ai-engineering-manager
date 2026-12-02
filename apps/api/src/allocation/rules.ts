@@ -25,6 +25,7 @@ export const RESPONSIBILITIES = {
   performance_optimization: { min: 3, max: 3, implementer: true },
   requirements_analysis: { min: 3, max: 3, implementer: false },
   database_architecture: { min: 3, max: 4, implementer: false },
+  backend_architecture: { min: 3, max: 4, implementer: false },
   solution_architecture: { min: 4, max: 4, implementer: false },
   security_architecture: { min: 4, max: 4, implementer: false },
   technical_lead_consolidation: { min: 4, max: 4, implementer: false },

@@ -9,11 +9,13 @@
     "dev": "tsc -p tsconfig.build.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
-    "test": "vitest run",
+    "test": "vitest run --exclude '**/*.integration.test.ts'",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/db/migrate.js",
     "audit:verify": "node dist/audit/verify.js",
-    "attachments:cleanup": "node dist/projects/cleanup.js"
+    "attachments:cleanup": "node dist/projects/cleanup.js",
+    "worker": "node dist/worker.js",
+    "test:integration": "vitest run integration"
   },
   "dependencies": {
     "@aiem/shared": "workspace:*",
@@ -23,6 +25,9 @@
     "@nestjs/common": "^12.0.0",
     "@nestjs/core": "^12.0.0",
     "@nestjs/platform-express": "^12.0.0",
+    "@temporalio/client": "^1.26.0",
+    "@temporalio/worker": "^1.26.0",
+    "@temporalio/workflow": "^1.26.0",
     "ajv": "^8.20.0",
     "drizzle-orm": "^0.45.4",
     "jose": "^6.2.18",
