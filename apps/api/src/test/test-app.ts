@@ -28,7 +28,16 @@ class ProbeController {
  * with all migrations applied, and a local token issuer standing in for Auth0.
  */
 export async function startTestApp(
-  overrides: Pick<CoreDeps, "modelProvider" | "budgetLimits" | "runTokens" | "temporalClient"> = {},
+  overrides: Pick<
+    CoreDeps,
+    | "modelProvider"
+    | "budgetLimits"
+    | "runTokens"
+    | "temporalClient"
+    | "githubApp"
+    | "githubTokens"
+    | "githubWebhookSecret"
+  > = {},
 ) {
   const pglite = new PGlite();
   const db = drizzle(pglite, { schema });
@@ -62,7 +71,10 @@ export async function startTestApp(
   })
   class TestModule {}
 
-  const app: INestApplication = await NestFactory.create(TestModule, { logger: false });
+  const app: INestApplication = await NestFactory.create(TestModule, {
+    logger: false,
+    rawBody: true,
+  });
   app.setGlobalPrefix("api/v1");
   await app.listen(0, "127.0.0.1");
   const { port } = app.getHttpServer().address() as AddressInfo;
@@ -110,6 +122,8 @@ export async function startTestApp(
     /** A provider from the running Nest app (services, runners). */
     get: <T>(token: unknown): T => app.get(token as never) as T,
     callWithHeaders,
+    /** Base URL of the API, e.g. http://127.0.0.1:1234/api/v1. */
+    base,
     token: auth.token,
     presigned,
     objects,

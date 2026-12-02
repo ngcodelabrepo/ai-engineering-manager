@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { api, handlePageError, type Me, type Member, type Project } from "../../../lib/api";
+import {
+  api,
+  handlePageError,
+  type GitHubOverview,
+  type Me,
+  type Member,
+  type Project,
+} from "../../../lib/api";
+import { ConnectGitHubButton } from "../../github-buttons";
 import { CreateProjectForm } from "../../forms";
 
 export const dynamic = "force-dynamic";
@@ -10,12 +18,13 @@ const CAN_WRITE = new Set(["owner", "admin"]);
 export default async function OrgPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params;
   const path = `/orgs/${orgId}`;
-  let me: Me, projects: Project[], members: Member[];
+  let me: Me, projects: Project[], members: Member[], github: GitHubOverview;
   try {
-    [me, projects, members] = await Promise.all([
+    [me, projects, members, github] = await Promise.all([
       api<Me>("/me"),
       api<Project[]>(`/orgs/${orgId}/projects`),
       api<Member[]>(`/orgs/${orgId}/members`),
+      api<GitHubOverview>(`/orgs/${orgId}/github`),
     ]);
   } catch (err) {
     handlePageError(err, path);
@@ -42,6 +51,28 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
         )}
       </section>
       {CAN_WRITE.has(org.role) && <CreateProjectForm orgId={orgId} />}
+      <section className="card" aria-label="GitHub">
+        <h2>GitHub</h2>
+        {!github.configured ? (
+          <p className="empty">
+            The GitHub App is not configured on this server yet (see docs/github-app.md).
+          </p>
+        ) : github.installations.length === 0 ? (
+          <p className="empty">Not connected.</p>
+        ) : (
+          <ul className="list" aria-label="GitHub installations">
+            {github.installations.map((i) => (
+              <li key={i.id}>
+                <span>{i.accountLogin}</span>
+                <span className="tag">{i.suspended ? "suspended" : "connected"}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {github.configured && CAN_WRITE.has(org.role) && (
+          <ConnectGitHubButton orgId={orgId} again={github.installations.length > 0} />
+        )}
+      </section>
       <section className="card">
         <h2>Members</h2>
         <table>

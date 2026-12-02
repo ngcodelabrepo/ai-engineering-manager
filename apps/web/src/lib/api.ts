@@ -228,3 +228,28 @@ export interface Plan extends PlanSummary {
   epics: { id: string; key: string; milestoneKey: string; title: string; description: string }[];
   tickets: PlanTicket[];
 }
+export interface GitHubOverview {
+  configured: boolean;
+  appSlug: string | null;
+  installations: {
+    id: string;
+    githubInstallationId: number;
+    accountLogin: string;
+    accountType: string;
+    suspended: boolean;
+  }[];
+}
+export interface GitHubRepo {
+  id: number;
+  fullName: string;
+  defaultBranch: string;
+  private: boolean;
+  linkedProjectId: string | null;
+}
+export interface RepositoryLink {
+  fullName: string;
+  defaultBranch: string;
+  private: boolean;
+  githubRepoId: number;
+  createdAt: string;
+}

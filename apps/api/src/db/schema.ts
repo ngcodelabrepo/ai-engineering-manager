@@ -55,3 +55,4 @@ export * from "../gateway/gateway.schema.js";
 export * from "../agents/agents.schema.js";
 export * from "../architecture/architecture.schema.js";
 export * from "../planning/planning.schema.js";
+export * from "../github/github.schema.js";

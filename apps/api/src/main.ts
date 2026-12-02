@@ -7,7 +7,7 @@ import { buildDeps } from "./deps.js";
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
   const { deps, pool } = await buildDeps(config);
-  const app = await NestFactory.create(AppModule.forRoot(deps));
+  const app = await NestFactory.create(AppModule.forRoot(deps), { rawBody: true });
   app.setGlobalPrefix("api/v1");
   app.enableShutdownHooks();
   await app.listen(config.port);

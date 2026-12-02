@@ -8,6 +8,7 @@ import { IdentityModule } from "./identity/identity.module.js";
 import { GatewayModule } from "./gateway/gateway.module.js";
 import { ModelsModule } from "./models/models.module.js";
 import { PlanningModule } from "./planning/planning.module.js";
+import { GitHubModule } from "./github/github.module.js";
 import { ProjectsModule } from "./projects/projects.module.js";
 
 /**
@@ -29,6 +30,7 @@ export class AppModule {
         AgentsModule,
         ArchitectureModule,
         PlanningModule,
+        GitHubModule,
       ],
       controllers: [HealthController],
     };
