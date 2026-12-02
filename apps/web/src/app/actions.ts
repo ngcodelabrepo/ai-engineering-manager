@@ -55,3 +55,35 @@ export async function createProject(
   revalidatePath(`/orgs/${orgId}`);
   redirect(`/orgs/${orgId}/projects/${project.id}`);
 }
+
+export interface AnalysisState {
+  error?: string;
+  /** Set when real API credits would be used: the message to show before confirming. */
+  confirm?: string;
+  started?: boolean;
+}
+
+export async function startAnalysis(
+  orgId: string,
+  projectId: string,
+  _: AnalysisState,
+  form: FormData,
+): Promise<AnalysisState> {
+  const confirm = form.get("confirm") === "yes";
+  try {
+    await api(`/orgs/${orgId}/projects/${projectId}/analysis`, {
+      method: "POST",
+      body: confirm ? { confirm: true } : {},
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409 && err.code === "confirm_cost") {
+      return { confirm: err.message };
+    }
+    if (err instanceof ApiError && err.status === 409) {
+      return { error: "An analysis is already running for this project." };
+    }
+    return { error: message(err) };
+  }
+  revalidatePath(`/orgs/${orgId}/projects/${projectId}`);
+  return { started: true };
+}

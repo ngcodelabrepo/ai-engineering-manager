@@ -106,6 +106,18 @@ Workers and sandboxes never hold the API key; they call `POST /api/v1/gateway/me
 short-lived run token. Use prepaid credits with auto-reload off in the Anthropic Console as the
 outer limit.
 
+## Agents
+
+Agent roles live in `apps/api/src/agents/roles/` and are stored as versions on start-up: a
+changed prompt or output schema becomes a new version, and every run records the version it
+used. A run asks the allocation service for a model, calls it through the gateway with the
+role's JSON Schema, validates the answer and retries once at higher effort if it doesn't match.
+
+First role: **Product Manager**. On a project page, "Analyse requirements" turns the
+requirements into user stories with acceptance criteria, missing requirements, open questions
+and risks (`POST /api/v1/orgs/:orgId/projects/:projectId/analysis`). With real model calls on,
+the first request returns the worst-case cost and the run starts only after you confirm.
+
 ## Web app
 
 ```sh

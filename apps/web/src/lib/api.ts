@@ -94,3 +94,33 @@ export interface TechPreference {
   preference: string;
   isHardConstraint: boolean;
 }
+export interface UserStory {
+  id: string;
+  asA: string;
+  iWant: string;
+  soThat: string;
+  priority: "must" | "should" | "could";
+  acceptanceCriteria: string[];
+  requirementIds: string[];
+}
+export interface RequirementsAnalysis {
+  summary: string;
+  userStories: UserStory[];
+  missingRequirements: string[];
+  openQuestions: string[];
+  risks: string[];
+}
+export interface AgentRun {
+  id: string;
+  role: string;
+  roleVersion: number;
+  status: "queued" | "running" | "succeeded" | "failed";
+  model: string | null;
+  effort: string | null;
+  attempts: number;
+  costUsd: number;
+  error: string | null;
+  output: RequirementsAnalysis | null;
+  createdAt: string;
+  finishedAt: string | null;
+}

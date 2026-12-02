@@ -2,10 +2,13 @@ import Link from "next/link";
 import {
   api,
   handlePageError,
+  type AgentRun,
+  type Me,
   type Project,
   type Requirement,
   type TechPreference,
 } from "../../../../../lib/api";
+import { AnalyseButton } from "./analysis";
 
 export const dynamic = "force-dynamic";
 
@@ -21,15 +24,24 @@ export default async function ProjectPage({
   const { orgId, projectId } = await params;
   const base = `/orgs/${orgId}/projects/${projectId}`;
   let project: Project, requirements: Requirement[], preferences: TechPreference[];
+  let runs: AgentRun[], me: Me;
   try {
-    [project, requirements, preferences] = await Promise.all([
+    [project, requirements, preferences, runs, me] = await Promise.all([
       api<Project>(base),
       api<Requirement[]>(`${base}/requirements`),
       api<TechPreference[]>(`${base}/tech-preferences`),
+      api<AgentRun[]>(`${base}/agent-runs`),
+      api<Me>("/me"),
     ]);
   } catch (err) {
     handlePageError(err, base);
   }
+
+  const canWrite = ["owner", "admin"].includes(
+    me.organizations.find((o) => o.id === orgId)?.role ?? "",
+  );
+  const latest = runs.find((r) => r.role === "product_manager");
+  const analysis = latest?.status === "succeeded" ? latest.output : null;
 
   return (
     <>
@@ -60,6 +72,62 @@ export default async function ProjectPage({
               </li>
             ))}
           </ul>
+        )}
+      </section>
+      <section className="card" aria-label="Requirements analysis">
+        <h2>Requirements analysis</h2>
+        {latest && (
+          <p className="empty">
+            Last run: {latest.status}
+            {latest.model ? ` · ${latest.model}` : ""} · US${latest.costUsd.toFixed(4)}
+            {latest.status === "failed" && latest.error ? ` · ${latest.error}` : ""}
+          </p>
+        )}
+        {analysis ? (
+          <>
+            <p>{analysis.summary}</p>
+            <h3>User stories</h3>
+            <ul className="list" aria-label="User stories">
+              {analysis.userStories.map((s) => (
+                <li key={s.id} style={{ display: "block" }}>
+                  <strong>
+                    {s.id} · {s.priority}
+                  </strong>
+                  <p>
+                    As {s.asA}, I want {s.iWant}, so that {s.soThat}.
+                  </p>
+                  <ul>
+                    {s.acceptanceCriteria.map((c, i) => (
+                      <li key={i}>{c}</li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+            {(
+              [
+                ["Missing requirements", analysis.missingRequirements],
+                ["Open questions", analysis.openQuestions],
+                ["Risks", analysis.risks],
+              ] as const
+            ).map(([title, items]) =>
+              items.length ? (
+                <div key={title}>
+                  <h3>{title}</h3>
+                  <ul>
+                    {items.map((x, i) => (
+                      <li key={i}>{x}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null,
+            )}
+          </>
+        ) : (
+          !latest && <p className="empty">No analysis yet.</p>
+        )}
+        {canWrite && requirements.length > 0 && (
+          <AnalyseButton orgId={orgId} projectId={projectId} />
         )}
       </section>
       <section className="card">
