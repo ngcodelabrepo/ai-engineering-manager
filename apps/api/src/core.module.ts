@@ -7,7 +7,11 @@ import { DEFAULT_LIMITS, type BudgetLimits } from "./gateway/budget.js";
 import { BUDGET_LIMITS, GATEWAY_SLEEP, MODEL_PROVIDER } from "./gateway/gateway.service.js";
 import { FakeProvider, type ModelProvider } from "./gateway/provider.js";
 import { RUN_TOKENS, RunTokens } from "./gateway/run-token.js";
+import type { Client } from "@temporalio/client";
 import { STORAGE, type Storage } from "./storage/storage.js";
+
+/** Nest injection token for the Temporal client (null when workflows run in-process). */
+export const TEMPORAL_CLIENT = Symbol("TEMPORAL_CLIENT");
 
 export interface CoreDeps {
   db: Db;
@@ -21,6 +25,8 @@ export interface CoreDeps {
   runTokens?: RunTokens;
   /** Backoff wait between retries; tests pass a no-op. */
   sleep?: (ms: number) => Promise<void>;
+  /** Temporal client for durable workflows; without it workflows run in-process (tests). */
+  temporalClient?: Client;
 }
 
 const notConfigured = () => Promise.reject(new Error("object storage is not configured"));
@@ -47,6 +53,7 @@ export class CoreModule {
           provide: RUN_TOKENS,
           useValue: deps.runTokens ?? new RunTokens(randomBytes(32).toString("hex")),
         },
+        { provide: TEMPORAL_CLIENT, useValue: deps.temporalClient ?? null },
         {
           provide: GATEWAY_SLEEP,
           useValue: deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))),
@@ -60,6 +67,7 @@ export class CoreModule {
         BUDGET_LIMITS,
         RUN_TOKENS,
         GATEWAY_SLEEP,
+        TEMPORAL_CLIENT,
       ],
     };
   }

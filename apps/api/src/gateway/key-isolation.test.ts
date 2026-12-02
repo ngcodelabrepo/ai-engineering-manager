@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
-// The only places allowed to touch the provider key: main.ts reads it once and hands it to the
+// The only places allowed to touch the provider key: deps.ts reads it once and hands it to the
 // gateway's Anthropic provider. Everything else must go through the gateway.
-const ALLOWED = new Set(["main.ts", join("gateway", "anthropic.provider.ts")]);
+const ALLOWED = new Set(["deps.ts", join("gateway", "anthropic.provider.ts")]);
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

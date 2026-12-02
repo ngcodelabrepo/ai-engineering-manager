@@ -63,8 +63,11 @@ jobs:
       - run: cp .env.example .env
       - name: Start Temporal dev server
         run: docker compose up -d --wait --wait-timeout 180 temporal
+      - run: pnpm --filter @aiem/shared build
       - name: Run integration tests
-        run: pnpm --filter @aiem/workers test:integration
+        run: |
+          pnpm --filter @aiem/workers test:integration
+          pnpm --filter @aiem/api test:integration
         env:
           TEMPORAL_ADDRESS: 127.0.0.1:7233
       - name: Temporal logs on failure
@@ -122,6 +125,8 @@ jobs:
       AUTH0_AUDIENCE: https://api.aiem.ngcodelab.com
       API_URL: http://127.0.0.1:3001/api/v1
       AIEM_E2E: "1"
+      # This job starts only Postgres; workflows run inside the API (not durable, fine for UI tests).
+      AIEM_INPROCESS_WORKFLOWS: "1"
       # Placeholders so the Auth0 SDK initialises; real Auth0 is not used in test mode.
       AUTH0_CLIENT_ID: e2e-client
       AUTH0_CLIENT_SECRET: e2e-not-a-secret

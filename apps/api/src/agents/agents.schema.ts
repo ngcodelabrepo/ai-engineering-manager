@@ -83,6 +83,8 @@ export const agentRuns = agentsSchema.table(
     attempts: smallint("attempts").notNull().default(0),
     costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull().default(0),
     error: text("error"),
+    /** Set by workflows: a retried workflow step reuses its finished run instead of paying twice. */
+    idempotencyKey: text("idempotency_key").unique(),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp("started_at", { withTimezone: true }),

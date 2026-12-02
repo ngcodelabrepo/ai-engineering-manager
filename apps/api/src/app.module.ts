@@ -1,5 +1,6 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 import { AgentsModule } from "./agents/agents.module.js";
+import { ArchitectureModule } from "./architecture/architecture.module.js";
 import { AuditModule } from "./audit/audit.module.js";
 import { CoreModule, type CoreDeps } from "./core.module.js";
 import { HealthController } from "./health/health.controller.js";
@@ -25,6 +26,7 @@ export class AppModule {
         ModelsModule,
         GatewayModule,
         AgentsModule,
+        ArchitectureModule,
       ],
       controllers: [HealthController],
     };

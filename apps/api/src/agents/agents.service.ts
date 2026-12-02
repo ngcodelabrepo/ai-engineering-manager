@@ -34,6 +34,11 @@ export interface RunContext {
   projectId?: string;
   ticketId?: string;
   userId?: string;
+  /**
+   * Workflow step key. A finished run with this key is returned instead of starting a new one;
+   * an unfinished one was abandoned by a crashed attempt and is closed as failed.
+   */
+  idempotencyKey?: string;
 }
 
 export class InvalidOutputError extends Error {}
@@ -156,6 +161,28 @@ export class AgentsService implements OnApplicationBootstrap {
     ctx: RunContext,
   ): Promise<{ run: AgentRunRow; done: Promise<AgentRunRow> }> {
     const version = await this.latestVersion(roleKey);
+    if (ctx.idempotencyKey) {
+      const [prior] = await this.db
+        .select()
+        .from(agentRuns)
+        .where(eq(agentRuns.idempotencyKey, ctx.idempotencyKey));
+      if (prior?.status === "succeeded") return { run: prior, done: Promise.resolve(prior) };
+      if (prior) {
+        await this.db
+          .update(agentRuns)
+          .set({
+            idempotencyKey: null,
+            ...(prior.status === "failed"
+              ? {}
+              : {
+                  status: "failed",
+                  error: "abandoned: the workflow step was retried",
+                  finishedAt: sql`now()`,
+                }),
+          })
+          .where(eq(agentRuns.id, prior.id));
+      }
+    }
     if (ctx.projectId) {
       const [active] = await this.db
         .select({ id: agentRuns.id })
@@ -178,6 +205,7 @@ export class AgentsService implements OnApplicationBootstrap {
         roleVersionId: version.id,
         input,
         createdBy: ctx.userId,
+        idempotencyKey: ctx.idempotencyKey,
       })
       .returning();
     const done = this.execute(run!, version).catch((err: unknown) => {

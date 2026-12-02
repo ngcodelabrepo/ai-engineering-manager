@@ -29,6 +29,7 @@ describe("decideTier: spec Part 7.5 responsibility table", () => {
       3,
     ],
     ["solution architecture -> highest", { responsibility: "solution_architecture" }, 4],
+    ["backend architecture, medium -> highest", { responsibility: "backend_architecture" }, 4],
     ["security architecture -> highest", { responsibility: "security_architecture" }, 4],
     [
       "production incident analysis -> highest",
