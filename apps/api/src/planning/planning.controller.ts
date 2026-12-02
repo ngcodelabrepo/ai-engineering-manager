@@ -1,41 +1,71 @@
-import {
-  ConflictException,
-  Controller,
-  HttpCode,
-  HttpException,
-  Inject,
-  Param,
-  Post,
-} from "@nestjs/common";
-import { DecisionBoardService } from "../architecture/decision-board.service.js";
-import { RequirePermission } from "../identity/decorators.js";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post } from "@nestjs/common";
+import { CurrentUser, RequirePermission } from "../identity/decorators.js";
+import type { User } from "../db/schema.js";
+import { PlanningService } from "./planning.service.js";
 
 /**
- * Ticket generation (spec Part 6.9): only from an approved, locked architecture.
- * MA-6 adds the guard; MA-7 adds the planning workflow behind it.
+ * Ticket generation (spec Parts 6.9 and 8): only from an approved, locked architecture.
+ * Each plan, and every ticket in it, links to the locked architecture version it came from.
  */
-@Controller("orgs/:orgId/projects/:projectId")
+@Controller("orgs/:orgId")
 export class PlanningController {
-  constructor(@Inject(DecisionBoardService) private readonly board: DecisionBoardService) {}
+  constructor(@Inject(PlanningService) private readonly planning: PlanningService) {}
 
-  @Post("plan")
+  @Get("projects/:projectId/plan/estimate")
+  @RequirePermission("project:read")
+  estimate(@Param("orgId") orgId: string, @Param("projectId") projectId: string) {
+    return this.planning.estimate(orgId, projectId);
+  }
+
+  /** 409 architecture_not_locked before lock; 409 confirm_cost when real credits would be used. */
+  @Post("projects/:projectId/plan")
   @RequirePermission("project:write")
   @HttpCode(202)
-  async plan(@Param("orgId") orgId: string, @Param("projectId") projectId: string) {
-    const locked = await this.board.lockedVersion(orgId, projectId);
-    if (!locked) {
-      throw new ConflictException({
-        code: "architecture_not_locked",
-        message: "Approve the architecture before generating tickets.",
-      });
-    }
-    throw new HttpException(
-      {
-        code: "not_implemented",
-        message: "Ticket generation arrives with MA-7.",
-        architectureVersionId: locked.id,
-      },
-      501,
-    );
+  start(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("projectId") projectId: string,
+    @Body() body: Record<string, unknown> | undefined,
+  ) {
+    return this.planning.start(orgId, projectId, user.id, body?.confirm === true);
+  }
+
+  @Get("projects/:projectId/plans")
+  @RequirePermission("project:read")
+  list(@Param("orgId") orgId: string, @Param("projectId") projectId: string) {
+    return this.planning.list(orgId, projectId);
+  }
+
+  @Get("plans/:planId")
+  @RequirePermission("project:read")
+  get(@Param("orgId") orgId: string, @Param("planId") planId: string) {
+    return this.planning.get(orgId, planId);
+  }
+
+  /** Body: { dependsOn: ticket key or id }. 422 dependency_cycle if it would close a cycle. */
+  @Post("plans/:planId/tickets/:ticket/dependencies")
+  @RequirePermission("project:write")
+  @HttpCode(200)
+  addDependency(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("planId") planId: string,
+    @Param("ticket") ticket: string,
+    @Body() body: Record<string, unknown> | undefined,
+  ) {
+    const dependsOn = typeof body?.dependsOn === "string" ? body.dependsOn : "";
+    return this.planning.addDependency(orgId, planId, ticket, dependsOn, user.id);
+  }
+
+  @Delete("plans/:planId/tickets/:ticket/dependencies/:dependsOn")
+  @RequirePermission("project:write")
+  removeDependency(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("planId") planId: string,
+    @Param("ticket") ticket: string,
+    @Param("dependsOn") dependsOn: string,
+  ) {
+    return this.planning.removeDependency(orgId, planId, ticket, dependsOn, user.id);
   }
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { api, handlePageError, type ArchitectureVersion, type Me } from "../../../../../lib/api";
-import { ApproveArchitectureButton, DecisionActions, RefreshWhileGenerating } from "./board";
+import { RefreshWhileGenerating } from "../../../../refresh";
+import { ApproveArchitectureButton, DecisionActions } from "./board";
 
 export const dynamic = "force-dynamic";
 

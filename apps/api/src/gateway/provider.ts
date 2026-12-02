@@ -106,6 +106,8 @@ export class FakeProvider implements ModelProvider {
  * agents can be exercised end to end on the fake model. Arrays get one item.
  */
 export function exampleFor(schema: Record<string, unknown>): unknown {
+  // A schema can carry a realistic example for the fake model (stripped before real calls).
+  if (schema["x-aiem-example"] !== undefined) return schema["x-aiem-example"];
   if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
   switch (schema.type) {
     case "object": {

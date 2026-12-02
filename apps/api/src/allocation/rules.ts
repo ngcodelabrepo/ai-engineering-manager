@@ -24,6 +24,7 @@ export const RESPONSIBILITIES = {
   complex_debugging: { min: 3, max: 3, implementer: true },
   performance_optimization: { min: 3, max: 3, implementer: true },
   requirements_analysis: { min: 3, max: 3, implementer: false },
+  project_planning: { min: 3, max: 3, implementer: false },
   database_architecture: { min: 3, max: 4, implementer: false },
   backend_architecture: { min: 3, max: 4, implementer: false },
   solution_architecture: { min: 4, max: 4, implementer: false },

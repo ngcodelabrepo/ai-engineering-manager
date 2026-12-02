@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { ArchitectureActivitiesService } from "../architecture/architecture.activities.js";
 import { ARCHITECTURE_TASK_QUEUE } from "../architecture/runner.js";
+import type { PlanningActivitiesService } from "../planning/planning.activities.js";
 
 /** Workflow entry file: the .ts source under Vitest, the compiled .js in dist. */
 function workflowsPath(): string {
@@ -13,15 +14,17 @@ function workflowsPath(): string {
   throw new Error("workflows/index not found");
 }
 
-/** Builds the worker that runs architecture workflows with the given activity implementation. */
+/** Builds the API worker: architecture and (when given) planning workflows and their activities. */
 export function createArchitectureWorker(opts: {
   connection: NativeConnection;
   namespace: string;
   activities: ArchitectureActivitiesService;
+  planning?: PlanningActivitiesService;
   taskQueue?: string;
   identity?: string;
 }): Promise<Worker> {
   const a = opts.activities;
+  const p = opts.planning;
   return Worker.create({
     connection: opts.connection,
     namespace: opts.namespace,
@@ -41,6 +44,14 @@ export function createArchitectureWorker(opts: {
       recordMessage: a.recordMessage.bind(a),
       complete: a.complete.bind(a),
       fail: a.fail.bind(a),
+      ...(p
+        ? {
+            loadPlanningContext: p.loadPlanningContext.bind(p),
+            runPlanner: p.runPlanner.bind(p),
+            savePlan: p.savePlan.bind(p),
+            failPlan: p.failPlan.bind(p),
+          }
+        : {}),
     },
   });
 }

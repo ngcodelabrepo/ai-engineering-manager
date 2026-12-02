@@ -51,7 +51,9 @@ export class AnthropicProvider implements ModelProvider {
   async send(req: ProviderRequest): Promise<ProviderResponse> {
     const outputConfig: Record<string, unknown> = {};
     if (req.effort) outputConfig.effort = req.effort;
-    if (req.jsonSchema) outputConfig.format = { type: "json_schema", schema: req.jsonSchema };
+    if (req.jsonSchema) {
+      outputConfig.format = { type: "json_schema", schema: stripPlatformKeys(req.jsonSchema) };
+    }
     const params = {
       model: req.modelId,
       max_tokens: req.maxTokens,
@@ -82,4 +84,20 @@ export class AnthropicProvider implements ModelProvider {
       throw err;
     }
   }
+}
+
+/**
+ * Removes platform-only schema keys ("x-aiem-*", e.g. the fake model's example) so the
+ * Anthropic API only sees standard JSON Schema.
+ */
+export function stripPlatformKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripPlatformKeys);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([k]) => !k.startsWith("x-aiem-"))
+        .map(([k, v]) => [k, stripPlatformKeys(v)]),
+    );
+  }
+  return value;
 }

@@ -188,3 +188,43 @@ export interface ArchitectureVersion extends ArchitectureVersionSummary {
   discussion: DiscussionMessage[];
   adrs: Adr[];
 }
+export interface PlanSummary {
+  id: string;
+  number: number;
+  status: "generating" | "ready" | "superseded" | "failed";
+  error: string | null;
+  architectureVersionId: string;
+  createdAt: string;
+}
+export interface PlanTicket {
+  id: string;
+  key: string;
+  epicKey: string;
+  parentKey: string | null;
+  title: string;
+  description: string;
+  businessContext: string;
+  technicalContext: string;
+  acceptanceCriteria: string[];
+  dependsOn: string[];
+  priority: string;
+  complexity: string;
+  assignedRole: string;
+  requiredSkills: string[];
+  deliverables: string[];
+  testingRequirements: string[];
+  reviewRequirements: string[];
+  service: string;
+  userStoryIds: string[];
+  status: string;
+  onCriticalPath: boolean;
+  architectureVersionId: string;
+}
+export interface Plan extends PlanSummary {
+  projectId: string;
+  summary: string | null;
+  architectureVersion: { id: string; number: number } | null;
+  milestones: { id: string; key: string; title: string; goal: string }[];
+  epics: { id: string; key: string; milestoneKey: string; title: string; description: string }[];
+  tickets: PlanTicket[];
+}

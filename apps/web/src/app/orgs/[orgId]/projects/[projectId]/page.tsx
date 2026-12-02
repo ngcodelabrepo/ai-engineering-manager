@@ -5,12 +5,13 @@ import {
   type AgentRun,
   type ArchitectureVersionSummary,
   type Me,
+  type PlanSummary,
   type Project,
   type Requirement,
   type TechPreference,
 } from "../../../../../lib/api";
 import { AnalyseButton } from "./analysis";
-import { AddRequirementForm, GenerateArchitectureButton } from "./architecture";
+import { AddRequirementForm, GenerateArchitectureButton, GeneratePlanButton } from "./architecture";
 
 export const dynamic = "force-dynamic";
 
@@ -26,15 +27,16 @@ export default async function ProjectPage({
   const { orgId, projectId } = await params;
   const base = `/orgs/${orgId}/projects/${projectId}`;
   let project: Project, requirements: Requirement[], preferences: TechPreference[];
-  let runs: AgentRun[], me: Me, versions: ArchitectureVersionSummary[];
+  let runs: AgentRun[], me: Me, versions: ArchitectureVersionSummary[], plans: PlanSummary[];
   try {
-    [project, requirements, preferences, runs, me, versions] = await Promise.all([
+    [project, requirements, preferences, runs, me, versions, plans] = await Promise.all([
       api<Project>(base),
       api<Requirement[]>(`${base}/requirements`),
       api<TechPreference[]>(`${base}/tech-preferences`),
       api<AgentRun[]>(`${base}/agent-runs`),
       api<Me>("/me"),
       api<ArchitectureVersionSummary[]>(`${base}/architecture`),
+      api<PlanSummary[]>(`${base}/plans`),
     ]);
   } catch (err) {
     handlePageError(err, base);
@@ -152,6 +154,26 @@ export default async function ProjectPage({
         )}
         {canWrite && requirements.length > 0 && (
           <GenerateArchitectureButton orgId={orgId} projectId={projectId} />
+        )}
+      </section>
+      <section className="card" aria-label="Plan">
+        <h2>Plan</h2>
+        {!versions.some((v) => v.status === "approved") ? (
+          <p className="empty">Tickets are generated from an approved, locked architecture.</p>
+        ) : plans.length === 0 ? (
+          <p className="empty">No plan yet.</p>
+        ) : (
+          <ul className="list" aria-label="Plans">
+            {plans.map((p) => (
+              <li key={p.id}>
+                <Link href={`/orgs/${orgId}/plans/${p.id}`}>Plan {p.number}</Link>
+                <span className="tag">{p.status === "ready" ? "current" : p.status}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {canWrite && versions.some((v) => v.status === "approved") && (
+          <GeneratePlanButton orgId={orgId} projectId={projectId} />
         )}
       </section>
       <section className="card">
