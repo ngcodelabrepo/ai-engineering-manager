@@ -124,3 +124,67 @@ export interface AgentRun {
   createdAt: string;
   finishedAt: string | null;
 }
+export interface OpenRisk {
+  risk: string;
+  raisedBy: string;
+  severity: "blocker" | "major" | "minor";
+}
+export interface ArchitectureVersionSummary {
+  id: string;
+  number: number;
+  status: "generating" | "draft" | "approved" | "superseded" | "failed";
+  error: string | null;
+  createdAt: string;
+  lockedAt: string | null;
+}
+export interface DecisionOption {
+  id: string;
+  technology: string;
+  summary: string;
+  advantages: string[];
+  disadvantages: string[];
+  scalability: string;
+  performance: string;
+  security: string;
+  operationalComplexity: string;
+  cost: string;
+  compatibility: string;
+  recommended: boolean;
+}
+export interface Decision {
+  id: string;
+  category: string;
+  title: string;
+  context: string;
+  status: "proposed" | "approved" | "rejected" | "replacement_requested";
+  source: "ai" | "user";
+  recommended: string;
+  rationale: string;
+  dependsOn: string[];
+  selected: string | null;
+  note: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  options: DecisionOption[];
+}
+export interface DiscussionMessage {
+  id: string;
+  round: number;
+  role: string;
+  kind: string;
+  body: Record<string, unknown>;
+}
+export interface Adr {
+  id: string;
+  number: number;
+  title: string;
+  body: string;
+}
+export interface ArchitectureVersion extends ArchitectureVersionSummary {
+  projectId: string;
+  summary: string | null;
+  openRisks: OpenRisk[];
+  decisions: Decision[];
+  discussion: DiscussionMessage[];
+  adrs: Adr[];
+}

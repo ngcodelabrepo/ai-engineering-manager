@@ -12,6 +12,7 @@ import { BUDGET_LIMITS } from "../gateway/gateway.service.js";
 import type { BudgetLimits } from "../gateway/budget.js";
 import { ProjectsService } from "../projects/projects.service.js";
 import {
+  adrs,
   architectureVersions,
   decisionOptions,
   decisions,
@@ -153,10 +154,16 @@ export class ArchitectureService {
       .from(discussionMessages)
       .where(eq(discussionMessages.versionId, versionId))
       .orderBy(asc(discussionMessages.round), asc(discussionMessages.createdAt));
+    const records = await this.db
+      .select({ id: adrs.id, number: adrs.number, title: adrs.title, body: adrs.body })
+      .from(adrs)
+      .where(eq(adrs.versionId, versionId))
+      .orderBy(asc(adrs.number));
     return {
       ...version,
       decisions: rows.map((d) => ({ ...d, options: options.filter((o) => o.decisionId === d.id) })),
       discussion,
+      adrs: records,
     };
   }
 }
