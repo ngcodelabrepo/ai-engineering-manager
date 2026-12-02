@@ -80,6 +80,11 @@ admins read it at `GET /api/v1/orgs/:orgId/audit`.
 Schema changes: edit `src/db/schema.ts`, then `pnpm --filter @aiem/api db:generate` and commit
 the SQL in `apps/api/drizzle`.
 
+Model registry: `GET /api/v1/models` lists providers, model IDs, context windows, prices and
+capabilities, seeded on start-up from `apps/api/src/models/seed.ts` (taken from Anthropic's docs).
+Tier policies map capability tiers 1-4 to models (in fallback order) and an effort level;
+owners override them per organisation at `PUT /api/v1/orgs/:orgId/tier-policies/:tier`.
+
 ## Web app
 
 ```sh

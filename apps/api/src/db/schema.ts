@@ -50,3 +50,4 @@ export type Organization = typeof organizations.$inferSelect;
 export type Membership = typeof memberships.$inferSelect;
 export * from "../audit/audit.schema.js";
 export * from "../projects/projects.schema.js";
+export * from "../models/models.schema.js";

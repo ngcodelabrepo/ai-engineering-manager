@@ -11,6 +11,7 @@ export const PERMISSIONS = {
   "org:manage_members": { mfa: false },
   "org:delete": { mfa: true },
   "audit:read": { mfa: false },
+  "models:manage": { mfa: false },
   "project:read": { mfa: false },
   "project:write": { mfa: false },
   "decision:approve": { mfa: true },
