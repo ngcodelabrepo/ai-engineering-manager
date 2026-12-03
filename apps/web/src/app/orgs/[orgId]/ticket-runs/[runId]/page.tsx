@@ -4,9 +4,11 @@ import {
   handlePageError,
   type Me,
   type MergeReadiness,
+  type MergeRequest,
   type Review,
   type TicketRun,
 } from "../../../../../lib/api";
+import { MergeDecision } from "../../../../merge-buttons";
 import { CommentActions, RequestReviewButton } from "./review";
 import { RefreshWhileGenerating } from "../../../../refresh";
 
@@ -32,12 +34,14 @@ export default async function TicketRunPage({
 }) {
   const { orgId, runId } = await params;
   let run: TicketRun, me: Me, reviews: Review[], merge: MergeReadiness | null;
+  let requests: MergeRequest[];
   try {
     [run, me, { reviews }] = await Promise.all([
       api<TicketRun>(`/orgs/${orgId}/ticket-runs/${runId}`),
       api<Me>("/me"),
       api<{ reviews: Review[] }>(`/orgs/${orgId}/ticket-runs/${runId}/reviews`),
     ]);
+    requests = await api<MergeRequest[]>(`/orgs/${orgId}/ticket-runs/${runId}/merge-requests`);
     merge =
       run.status === "pr_opened"
         ? await api<MergeReadiness>(`/orgs/${orgId}/ticket-runs/${runId}/merge-readiness`)
@@ -165,6 +169,38 @@ export default async function TicketRunPage({
               ))}
             </tbody>
           </table>
+        </section>
+      )}
+
+      {requests.length > 0 && (
+        <section className="card" aria-label="Merge">
+          <h2>Merge</h2>
+          {requests.map((r, i) => (
+            <div key={r.id} className={i > 0 ? "empty" : undefined}>
+              <p>
+                <span className="tag" data-testid={i === 0 ? "merge-request" : undefined}>
+                  {r.status}
+                </span>{" "}
+                commit <code>{r.headSha.slice(0, 7)}</code>
+                {r.mergeCommitSha && (
+                  <>
+                    {" "}
+                    → merged as <code>{r.mergeCommitSha.slice(0, 7)}</code>
+                  </>
+                )}
+                {r.note && <span className="empty"> · “{r.note}”</span>}
+              </p>
+              {r.error && <p className="error">{r.error}</p>}
+              {i === 0 && canWaive && (r.status === "pending" || r.status === "refused") && (
+                <MergeDecision
+                  orgId={orgId}
+                  requestId={r.id}
+                  status={r.status}
+                  returnTo={`/orgs/${orgId}/ticket-runs/${runId}`}
+                />
+              )}
+            </div>
+          ))}
         </section>
       )}
 

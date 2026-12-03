@@ -149,3 +149,14 @@ describe("diff helpers", () => {
     expect(commentableLines("@@ -10,3 +20,4 @@\n a\n+b\n+c\n d").has(23)).toBe(true);
   });
 });
+
+describe("review freshness", () => {
+  it("does not count a review of an older commit", () => {
+    const g = reviewGate(done({ stale: true }), DEFAULT_POLICY);
+    expect(g).toMatchObject({
+      status: "pending",
+      summary: expect.stringMatching(/New commits since round 1/),
+    });
+    expect(readiness([testsGate(0, "t"), g]).ready).toBe(false);
+  });
+});

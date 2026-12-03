@@ -24,6 +24,7 @@ export const RUN_STATUSES = [
   "verifying",
   "pushing",
   "pr_opened",
+  "merged",
   "failed",
   "timed_out",
 ] as const;

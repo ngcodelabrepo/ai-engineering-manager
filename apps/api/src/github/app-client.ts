@@ -56,6 +56,20 @@ export interface ReviewInput {
   comments: { path: string; line: number; body: string }[];
 }
 export type CommitState = "pending" | "success" | "failure" | "error";
+export interface PullRequestState {
+  state: "open" | "closed";
+  merged: boolean;
+  headSha: string;
+  headRef: string;
+  baseRef: string;
+}
+export interface MergeInput {
+  /** Merge only if the PR head is still exactly this commit (GitHub checks it). */
+  sha: string;
+  method: "squash" | "merge" | "rebase";
+  title: string;
+  message: string;
+}
 export interface RepoRef {
   installationId: number;
   repositoryId: number;
@@ -98,6 +112,13 @@ export interface GitHubApp {
     sha: string,
     status: { state: CommitState; context: string; description: string; targetUrl?: string },
   ): Promise<void>;
+  /** A pull request's live state. */
+  getPullRequest(repo: RepoRef, number: number): Promise<PullRequestState>;
+  /**
+   * Merges through GitHub's own merge API, so branch protection and required checks apply.
+   * There is no admin override: the App has no administration permission and never asks for it.
+   */
+  mergePullRequest(repo: RepoRef, number: number, merge: MergeInput): Promise<{ sha: string }>;
   /** Deletes an ai/ branch (cleanup after merge or abandon). Refuses anything else. */
   deleteBranch(
     installationId: number,
@@ -151,6 +172,12 @@ export class UnconfiguredGitHubApp implements GitHubApp {
     return Promise.reject(new GitHubNotConfigured());
   }
   setCommitStatus(): Promise<void> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  getPullRequest(): Promise<PullRequestState> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  mergePullRequest(): Promise<{ sha: string }> {
     return Promise.reject(new GitHubNotConfigured());
   }
   repoToken(): Promise<RepoToken> {
@@ -383,6 +410,48 @@ export class GitHubAppClient implements GitHubApp {
         ...(status.targetUrl ? { target_url: status.targetUrl } : {}),
       },
     });
+  }
+
+  async getPullRequest(repo: RepoRef, number: number): Promise<PullRequestState> {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      pull_requests: "read",
+      metadata: "read",
+    });
+    const pr = await this.request<{
+      state: "open" | "closed";
+      merged: boolean;
+      head: { sha: string; ref: string };
+      base: { ref: string };
+    }>(`/repos/${repo.fullName}/pulls/${number}`, { token });
+    return {
+      state: pr.state,
+      merged: pr.merged,
+      headSha: pr.head.sha,
+      headRef: pr.head.ref,
+      baseRef: pr.base.ref,
+    };
+  }
+
+  async mergePullRequest(repo: RepoRef, number: number, merge: MergeInput) {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      contents: "write",
+      pull_requests: "write",
+      metadata: "read",
+    });
+    const res = await this.request<{ sha: string; merged: boolean }>(
+      `/repos/${repo.fullName}/pulls/${number}/merge`,
+      {
+        method: "PUT",
+        token,
+        body: {
+          sha: merge.sha,
+          merge_method: merge.method,
+          commit_title: merge.title,
+          commit_message: merge.message,
+        },
+      },
+    );
+    return { sha: res.sha };
   }
 
   async deleteBranch(

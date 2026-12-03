@@ -1,5 +1,10 @@
+import { eq } from "drizzle-orm";
+import { AllocationService } from "../allocation/allocation.service.js";
 import { WORKFLOW_RUNNER, type InProcessRunner } from "../architecture/runner.js";
+import { ticketRuns } from "../execution/execution.schema.js";
+import { tickets } from "../planning/planning.schema.js";
 import { PLANNING_RUNNER, type InProcessPlanningRunner } from "../planning/runner.js";
+import type { FakeGitHub } from "./fake-github.js";
 import type { startTestApp } from "./test-app.js";
 
 type App = Awaited<ReturnType<typeof startTestApp>>;
@@ -65,4 +70,60 @@ export async function linkRepository(
     token: t.mfa,
     body: { installationId: inst.body.id, repositoryId },
   });
+}
+
+/**
+ * A ticket run whose agent opened a pull request (what MA-10 produces): commits `files` on
+ * ai/<key>/change in the fake repository, opens the PR, records the implementation allocation.
+ */
+export async function openedRun(
+  app: App,
+  gh: FakeGitHub,
+  t: Awaited<ReturnType<typeof projectWithPlan>>,
+  repo: { fullName: string; installationId: number; repositoryId: number },
+  key: string,
+  files: Record<string, string>,
+  complexity: "low" | "medium" | "high" = "low",
+) {
+  const ticket = t.ticket(key);
+  await app.db
+    .update(tickets)
+    .set({ status: "review_pending", complexity })
+    .where(eq(tickets.id, ticket.id));
+  const branch = `ai/${key.toLowerCase()}/change`;
+  const headSha = gh.commit(repo.fullName, branch, files, `${key}: change`);
+  const pr = await gh.createPullRequest(repo.installationId, repo.repositoryId, repo.fullName, {
+    title: key,
+    head: branch,
+    base: "main",
+    body: "",
+  });
+  const alloc = await app
+    .get<AllocationService>(AllocationService)
+    .allocate(
+      t.orgId,
+      { responsibility: "feature_implementation", complexity },
+      { type: "ticket", id: ticket.id },
+    );
+  const [run] = await app.db
+    .insert(ticketRuns)
+    .values({
+      orgId: t.orgId,
+      projectId: t.projectId,
+      ticketId: ticket.id,
+      attempt: 1,
+      status: "pr_opened",
+      mode: "agent",
+      model: [alloc.model, ...alloc.fallbacks].join(","),
+      effort: alloc.effort,
+      allocationId: alloc.id,
+      branch,
+      testCommand: "npm test",
+      testExitCode: 0,
+      headSha,
+      prNumber: pr.number,
+      prUrl: pr.url,
+    })
+    .returning();
+  return { run: run!, implementerTier: alloc.tier, implementerModel: alloc.model, headSha, branch };
 }

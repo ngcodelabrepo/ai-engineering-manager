@@ -65,6 +65,17 @@ interface ReviewerOutput {
 @Injectable()
 export class ReviewService implements OnModuleInit {
   private readonly log = new Logger("Review");
+  /** Told after every gate refresh (the merge service raises approval requests). */
+  private readonly readinessListeners: Array<
+    (run: TicketRunRow, r: { ready: boolean; state: string }) => Promise<void>
+  > = [];
+
+  onReadiness(
+    listener: (run: TicketRunRow, r: { ready: boolean; state: string }) => Promise<void>,
+  ) {
+    this.readinessListeners.push(listener);
+  }
+
   /** Settles when the latest background review finishes (tests await it). */
   last: Promise<unknown> = Promise.resolve();
 
@@ -405,6 +416,8 @@ export class ReviewService implements OnModuleInit {
         round: latest.round,
         unresolved: open.map((o) => o.severity),
         humanApprovalRequired: latest.humanApprovalRequired,
+        // An approval is for the commit that was reviewed, never for later commits.
+        stale: latest.headSha !== run.headSha,
       };
     }
     gates.push(reviewGate(facts, policy));
@@ -436,6 +449,9 @@ export class ReviewService implements OnModuleInit {
         .catch((err: unknown) =>
           this.log.warn(`commit status not set (grant "Commit statuses: write"?): ${String(err)}`),
         );
+    }
+    for (const l of this.readinessListeners) {
+      await l(run, r).catch((err: unknown) => this.log.warn(`readiness listener: ${String(err)}`));
     }
     return { gates, ...r, humanApprovalRequired: facts?.humanApprovalRequired ?? false };
   }

@@ -29,6 +29,9 @@ import { PLANNING_RUNNER, type PlanningRunner } from "./runner.js";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
+/** A dependency is satisfied once its ticket is merged (or done). */
+const COMPLETE = new Set<TicketRow["status"]>(["merged", "done"]);
+
 /** Statuses the dependency graph decides; later statuses belong to execution (MA-10+). */
 const PLANNED = new Set<TicketRow["status"]>(["backlog", "ready", "blocked"]);
 
@@ -344,7 +347,7 @@ export class PlanningService {
     const critical = new Set(criticalPath(drafts));
     for (const t of ts) {
       const waiting = deps.some(
-        (d) => d.ticketId === t.id && byId.get(d.dependsOnId)!.status !== "done",
+        (d) => d.ticketId === t.id && !COMPLETE.has(byId.get(d.dependsOnId)!.status),
       );
       const status =
         PLANNED.has(t.status) && t.status !== "blocked"
@@ -358,5 +361,10 @@ export class PlanningService {
       }
     }
     return { planId, criticalPath: [...critical] };
+  }
+
+  /** A ticket was merged: tickets waiting only on finished work become ready. */
+  async ticketCompleted(planId: string) {
+    return this.db.transaction((tx) => this.recompute(tx, planId));
   }
 }

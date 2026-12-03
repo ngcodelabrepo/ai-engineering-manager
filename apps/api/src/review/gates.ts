@@ -127,6 +127,8 @@ export interface ReviewFacts {
   /** Severities of this review's unresolved comments. */
   unresolved: Severity[];
   humanApprovalRequired: boolean;
+  /** The review was of an older commit: there are new commits nobody reviewed. */
+  stale?: boolean;
 }
 
 export function reviewGate(review: ReviewFacts | null, policy: GatePolicy): Gate {
@@ -139,6 +141,13 @@ export function reviewGate(review: ReviewFacts | null, policy: GatePolicy): Gate
   if (!review) return { ...base, status: "pending", summary: "Not reviewed yet" };
   if (review.status === "running")
     return { ...base, status: "pending", summary: `Round ${review.round} in progress` };
+  if (review.stale) {
+    return {
+      ...base,
+      status: "pending",
+      summary: `New commits since round ${review.round}: a new review is needed`,
+    };
+  }
   if (review.status === "failed")
     return { ...base, status: "failed", summary: `Round ${review.round} failed; request it again` };
   const blocking = review.unresolved.filter((s) => policy.blockingSeverities.includes(s));

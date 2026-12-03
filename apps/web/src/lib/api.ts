@@ -343,3 +343,18 @@ export interface MergeReadiness {
   gates: GateResult[];
   humanApprovalRequired: boolean;
 }
+export interface MergeRequest {
+  id: string;
+  ticketRunId: string;
+  prNumber: number;
+  headSha: string;
+  status: "pending" | "approved" | "rejected" | "merged" | "refused" | "superseded";
+  decidedBy: string | null;
+  decidedAt: string | null;
+  note: string | null;
+  mergeCommitSha: string | null;
+  error: string | null;
+  createdAt: string;
+  ticket?: { key: string; title: string; planId: string };
+  run?: { branch: string; prUrl: string | null; attempt: number };
+}

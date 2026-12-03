@@ -4,12 +4,15 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { GitHubApiError } from "../github/app-client.js";
 import type {
   CheckRun,
   CommitState,
   GitHubApp,
   GitHubInstallation,
   GitHubRepository,
+  MergeInput,
+  PullRequestState,
   PullRequest,
   PullRequestFile,
   PullRequestInput,
@@ -51,8 +54,9 @@ export class FakeGitHub implements GitHubApp {
     permissions: RepoPermissions;
   }[] = [];
   /** Pull requests opened, per repository. */
-  readonly pulls: Array<PullRequestInput & PullRequest & { fullName: string; headSha: string }> =
-    [];
+  readonly pulls: Array<
+    PullRequestInput & PullRequest & { fullName: string; headSha: string; merged?: boolean }
+  > = [];
   /** CI check runs per commit SHA (tests set them). */
   readonly checks = new Map<string, CheckRun[]>();
   /** Reviews and commit statuses posted by the platform. */
@@ -63,6 +67,14 @@ export class FakeGitHub implements GitHubApp {
     context: string;
     description: string;
   }> = [];
+  /** Branch protection per "owner/repo:branch" (what GitHub enforces on merges). */
+  readonly protection = new Map<
+    string,
+    { requiredStatusChecks: string[]; requiredApprovingReviews: number }
+  >();
+  /** Every merge attempt, allowed or refused. */
+  readonly mergeAttempts: Array<{ number: number; sha: string; method: string; result: string }> =
+    [];
   /** Simulates an installation that has not granted statuses: write. */
   statusesForbidden = false;
   /** Requests that reached the git server: "METHOD path". */
@@ -237,6 +249,93 @@ export class FakeGitHub implements GitHubApp {
     if (this.statusesForbidden)
       throw new Error("GitHub 403: Resource not accessible by integration");
     this.statuses.push({ sha, ...status });
+  }
+
+  /** Protects a branch like a GitHub ruleset would (test setup). */
+  protect(
+    fullName: string,
+    branch: string,
+    rules: { requiredStatusChecks?: string[]; requiredApprovingReviews?: number },
+  ) {
+    this.protection.set(`${fullName}:${branch}`, {
+      requiredStatusChecks: rules.requiredStatusChecks ?? [],
+      requiredApprovingReviews: rules.requiredApprovingReviews ?? 0,
+    });
+  }
+
+  async getPullRequest(repo: RepoRef, number: number): Promise<PullRequestState> {
+    const pr = this.pulls.find((p) => p.number === number && p.fullName === repo.fullName);
+    if (!pr) throw new Error("GitHub 404: Not Found");
+    return {
+      state: pr.merged ? "closed" : "open",
+      merged: Boolean(pr.merged),
+      headSha: this.ref(repo.fullName, `refs/heads/${pr.head}`) ?? pr.headSha,
+      headRef: pr.head,
+      baseRef: pr.base,
+    };
+  }
+
+  /** GitHub's merge rules: open PR, head still at `sha`, branch protection satisfied. */
+  async mergePullRequest(repo: RepoRef, number: number, m: MergeInput): Promise<{ sha: string }> {
+    const pr = this.pulls.find((p) => p.number === number && p.fullName === repo.fullName);
+    const refuse = (status: number, message: string): never => {
+      this.mergeAttempts.push({
+        number,
+        sha: m.sha,
+        method: m.method,
+        result: `${status} ${message}`,
+      });
+      throw new GitHubApiError(status, `GitHub ${status}: ${message}`);
+    };
+    if (!pr) return refuse(404, "Not Found");
+    if (pr.merged) return refuse(405, "Pull Request is not mergeable");
+    const head = this.ref(repo.fullName, `refs/heads/${pr.head}`);
+    if (head !== m.sha)
+      return refuse(409, "Head branch was modified. Review and try the merge again.");
+    const rules = this.protection.get(`${repo.fullName}:${pr.base}`);
+    if (rules) {
+      const passed = new Set([
+        ...(this.checks.get(m.sha) ?? [])
+          .filter((c) => c.conclusion === "success")
+          .map((c) => c.name),
+        ...this.latestStatuses(m.sha)
+          .filter((st) => st.state === "success")
+          .map((st) => st.context),
+      ]);
+      const missing = rules.requiredStatusChecks.filter((c) => !passed.has(c));
+      if (missing.length) {
+        return refuse(
+          405,
+          `Repository rule violations found: required status check "${missing[0]}" is expected.`,
+        );
+      }
+      if (rules.requiredApprovingReviews > 0) {
+        return refuse(
+          405,
+          `At least ${rules.requiredApprovingReviews} approving review is required by reviewers with write access.`,
+        );
+      }
+    }
+    const work = mkdtempSync(join(tmpdir(), "aiem-merge-"));
+    try {
+      git(["clone", "-q", "--branch", pr.base, this.barePath(repo.fullName), work]);
+      git(["fetch", "-q", "origin", pr.head], work);
+      git(["merge", "-q", "--squash", "FETCH_HEAD"], work);
+      git(["commit", "-q", "-m", `${m.title}\n\n${m.message}`], work);
+      git(["push", "-q", "origin", pr.base], work);
+      const sha = git(["rev-parse", "HEAD"], work).trim();
+      pr.merged = true;
+      this.mergeAttempts.push({ number, sha: m.sha, method: m.method, result: "merged" });
+      return { sha };
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  private latestStatuses(sha: string) {
+    const latest = new Map<string, { state: string; context: string }>();
+    for (const st of this.statuses.filter((x) => x.sha === sha)) latest.set(st.context, st);
+    return [...latest.values()];
   }
 
   async listInstallationRepositories(id: number): Promise<GitHubRepository[]> {
