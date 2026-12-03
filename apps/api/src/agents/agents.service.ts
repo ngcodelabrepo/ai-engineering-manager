@@ -10,6 +10,7 @@ import { Ajv, type ValidateFunction } from "ajv";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { AllocationService } from "../allocation/allocation.service.js";
+import type { AllocationInput } from "../allocation/rules.js";
 import { canonicalJson } from "../audit/hash.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DB, type Db } from "../db/client.js";
@@ -39,6 +40,13 @@ export interface RunContext {
    * an unfinished one was abandoned by a crashed attempt and is closed as failed.
    */
   idempotencyKey?: string;
+  /**
+   * Extra allocation input for this run, e.g. the implementer's tier for a code review
+   * (the reviewer is then allocated one tier higher).
+   */
+  allocation?: Partial<
+    Pick<AllocationInput, "complexity" | "implementerTier" | "securitySensitive" | "criticalPath">
+  >;
 }
 
 export class InvalidOutputError extends Error {}
@@ -184,12 +192,15 @@ export class AgentsService implements OnApplicationBootstrap {
       }
     }
     if (ctx.projectId) {
+      // One active run of a role per ticket when the run is about a ticket, else per project.
       const [active] = await this.db
         .select({ id: agentRuns.id })
         .from(agentRuns)
         .where(
           and(
-            eq(agentRuns.projectId, ctx.projectId),
+            ctx.ticketId
+              ? eq(agentRuns.ticketId, ctx.ticketId)
+              : eq(agentRuns.projectId, ctx.projectId),
             eq(agentRuns.roleVersionId, version.id),
             inArray(agentRuns.status, ["queued", "running"]),
           ),
@@ -208,7 +219,7 @@ export class AgentsService implements OnApplicationBootstrap {
         idempotencyKey: ctx.idempotencyKey,
       })
       .returning();
-    const done = this.execute(run!, version).catch((err: unknown) => {
+    const done = this.execute(run!, version, ctx.allocation).catch((err: unknown) => {
       this.log.error(`run ${run!.id} crashed: ${String(err)}`);
       return this.finish(run!.id, ctx, "failed", { error: `internal error: ${String(err)}` });
     });
@@ -224,7 +235,11 @@ export class AgentsService implements OnApplicationBootstrap {
     return v;
   }
 
-  private async execute(run: AgentRunRow, version: AgentRoleVersionRow): Promise<AgentRunRow> {
+  private async execute(
+    run: AgentRunRow,
+    version: AgentRoleVersionRow,
+    hints: RunContext["allocation"] = {},
+  ): Promise<AgentRunRow> {
     const ctx: RunContext = {
       orgId: run.orgId,
       projectId: run.projectId ?? undefined,
@@ -240,7 +255,7 @@ export class AgentsService implements OnApplicationBootstrap {
     for (let attempt = 1; attempt <= MAX_RUN_ATTEMPTS; attempt++) {
       const alloc = await this.allocation.allocate(
         run.orgId,
-        { responsibility: version.responsibility as never, attempt },
+        { ...hints, responsibility: version.responsibility as never, attempt },
         { type: "agent_run", id: run.id },
       );
       await this.db

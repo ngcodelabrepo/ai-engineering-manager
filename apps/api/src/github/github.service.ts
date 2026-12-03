@@ -34,6 +34,11 @@ const PERMS: Record<GitGrant["mode"], RepoPermissions> = {
 
 @Injectable()
 export class GitHubService {
+  /** Called after a delivery is stored (e.g. CI events refresh quality gates). */
+  private readonly listeners: Array<
+    (event: string, payload: Record<string, unknown>) => Promise<void>
+  > = [];
+
   /** Installation tokens, reused until 5 minutes before expiry. Keyed by repo and mode. */
   private readonly tokenCache = new Map<string, { token: string; expiresAt: Date }>();
 
@@ -329,8 +334,20 @@ export class GitHubService {
     return { fullName: row.link.fullName, token: cached.token, gitBaseUrl: this.app.gitBaseUrl };
   }
 
-  /** Stores a verified delivery once and applies installation changes. */
+  onWebhook(listener: (event: string, payload: Record<string, unknown>) => Promise<void>) {
+    this.listeners.push(listener);
+  }
+
+  /** Stores a verified delivery once, applies installation changes, then tells listeners. */
   async handleWebhook(deliveryId: string, event: string, payload: Record<string, unknown>) {
+    const result = await this.storeWebhook(deliveryId, event, payload);
+    if (!result.duplicate) {
+      for (const l of this.listeners) await l(event, payload).catch(() => undefined);
+    }
+    return result;
+  }
+
+  private async storeWebhook(deliveryId: string, event: string, payload: Record<string, unknown>) {
     const action = typeof payload.action === "string" ? payload.action : null;
     const installationId = (payload.installation as { id?: number } | undefined)?.id ?? null;
     return this.db.transaction(async (tx) => {
@@ -450,5 +467,27 @@ export class GitHubService {
       }),
     );
     return { ...opened, repository: row.link.fullName, base: row.link.defaultBranch };
+  }
+
+  /** The project's repository as the App sees it, or null when none is usable. */
+  async repoRef(orgId: string, projectId: string) {
+    if (!this.app.configured) return null;
+    const [row] = await this.db
+      .select({ link: repositoryLinks, inst: installations })
+      .from(repositoryLinks)
+      .innerJoin(installations, eq(installations.id, repositoryLinks.installationId))
+      .where(and(eq(repositoryLinks.orgId, orgId), eq(repositoryLinks.projectId, projectId)));
+    if (!row || row.inst.removedAt || row.inst.suspended) return null;
+    return {
+      installationId: row.inst.githubInstallationId,
+      repositoryId: row.link.githubRepoId,
+      fullName: row.link.fullName,
+      defaultBranch: row.link.defaultBranch,
+    };
+  }
+
+  /** The App client, for modules that work on a repository resolved with repoRef. */
+  get client(): GitHubApp {
+    return this.app;
   }
 }

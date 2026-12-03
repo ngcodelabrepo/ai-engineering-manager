@@ -5,6 +5,7 @@ import {
   technicalLeadConsolidation,
   technicalLeadReview,
 } from "./architecture.js";
+import { codeReviewer } from "./code-reviewer.js";
 import { projectPlanner } from "./planner.js";
 import { productManager } from "./product-manager.js";
 import type { RoleDefinition } from "./types.js";
@@ -18,6 +19,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
   technicalLeadReview,
   technicalLeadConsolidation,
   projectPlanner,
+  codeReviewer,
 ];
 
 export type { RoleDefinition } from "./types.js";

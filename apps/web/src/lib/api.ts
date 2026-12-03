@@ -285,3 +285,45 @@ export interface TicketRun {
   modelCalls: number;
   ticket: { key: string; title: string; planId: string };
 }
+export interface ReviewComment {
+  id: string;
+  severity: "blocker" | "major" | "minor" | "suggestion";
+  category: string;
+  path: string;
+  line: number;
+  body: string;
+  suggestion: string;
+  resolvedAt: string | null;
+  resolution: "resolved" | "waived" | null;
+  resolutionNote: string | null;
+}
+export interface Review {
+  id: string;
+  round: number;
+  status: "running" | "completed" | "failed";
+  outcome: "approved" | "approved_with_suggestions" | "changes_requested" | "rejected" | null;
+  summary: string | null;
+  reviewerModel: string | null;
+  reviewerTier: number | null;
+  implementerModel: string;
+  implementerTier: number;
+  humanApprovalRequired: boolean;
+  error: string | null;
+  createdAt: string;
+  comments: ReviewComment[];
+}
+export interface GateResult {
+  key: string;
+  label: string;
+  status: "pending" | "passed" | "failed" | "skipped";
+  critical: boolean;
+  summary: string;
+  detailsUrl: string | null;
+}
+export interface MergeReadiness {
+  ready: boolean;
+  state: "success" | "pending" | "failure";
+  blockers: string[];
+  gates: GateResult[];
+  humanApprovalRequired: boolean;
+}

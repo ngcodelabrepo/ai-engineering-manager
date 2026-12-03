@@ -1,5 +1,13 @@
 import Link from "next/link";
-import { api, handlePageError, type TicketRun } from "../../../../../lib/api";
+import {
+  api,
+  handlePageError,
+  type Me,
+  type MergeReadiness,
+  type Review,
+  type TicketRun,
+} from "../../../../../lib/api";
+import { CommentActions, RequestReviewButton } from "./review";
 import { RefreshWhileGenerating } from "../../../../refresh";
 
 export const dynamic = "force-dynamic";
@@ -23,14 +31,26 @@ export default async function TicketRunPage({
   params: Promise<{ orgId: string; runId: string }>;
 }) {
   const { orgId, runId } = await params;
-  let run: TicketRun;
+  let run: TicketRun, me: Me, reviews: Review[], merge: MergeReadiness | null;
   try {
-    run = await api<TicketRun>(`/orgs/${orgId}/ticket-runs/${runId}`);
+    [run, me, { reviews }] = await Promise.all([
+      api<TicketRun>(`/orgs/${orgId}/ticket-runs/${runId}`),
+      api<Me>("/me"),
+      api<{ reviews: Review[] }>(`/orgs/${orgId}/ticket-runs/${runId}/reviews`),
+    ]);
+    merge =
+      run.status === "pr_opened"
+        ? await api<MergeReadiness>(`/orgs/${orgId}/ticket-runs/${runId}/merge-readiness`)
+        : null;
   } catch (err) {
     handlePageError(err, `/orgs/${orgId}/ticket-runs/${runId}`);
   }
   const active = (STEPS as readonly string[]).indexOf(run.status);
-  const finished = ["pr_opened", "failed", "timed_out"].includes(run.status);
+  const role = me.organizations.find((o) => o.id === orgId)?.role ?? "";
+  const canWrite = ["owner", "admin"].includes(role);
+  const canWaive = ["owner", "approver"].includes(role);
+  const reviewing = reviews.some((r) => r.status === "running");
+  const finished = ["pr_opened", "failed", "timed_out"].includes(run.status) && !reviewing;
 
   return (
     <>
@@ -79,6 +99,104 @@ export default async function TicketRunPage({
           </p>
         )}
       </section>
+
+      {merge && (
+        <section className="card" aria-label="Merge readiness">
+          <h2>Quality gates</h2>
+          <p>
+            <span className="tag" data-testid="merge-state">
+              {merge.ready ? "ready to merge" : merge.state === "pending" ? "waiting" : "blocked"}
+            </span>
+            {merge.humanApprovalRequired && <span className="tag">a person must also approve</span>}
+          </p>
+          {merge.blockers.length > 0 && (
+            <ul>
+              {merge.blockers.map((b, i) => (
+                <li key={i}>{b}</li>
+              ))}
+            </ul>
+          )}
+          <table aria-label="Gates">
+            <tbody>
+              {merge.gates.map((g) => (
+                <tr key={g.key}>
+                  <th scope="row">
+                    {g.detailsUrl ? <a href={g.detailsUrl}>{g.label}</a> : g.label}
+                    {!g.critical && <span className="tag">advisory</span>}
+                  </th>
+                  <td>
+                    <span className="tag">{g.status}</span>
+                  </td>
+                  <td className="empty">{g.summary}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {(reviews.length > 0 || run.status === "pr_opened") && (
+        <section className="card" aria-label="Reviews">
+          <h2>Independent review</h2>
+          {reviews.length === 0 && <p className="empty">Not reviewed yet.</p>}
+          {reviews.map((r, i) => (
+            <div key={r.id} className={i > 0 ? "empty" : undefined}>
+              <h3>
+                Round {r.round}:{" "}
+                <span data-testid={i === 0 ? "review-outcome" : undefined}>
+                  {r.status === "completed" ? r.outcome?.replaceAll("_", " ") : r.status}
+                </span>
+              </h3>
+              <p className="empty">
+                Reviewer {r.reviewerModel ?? "…"} (tier {r.reviewerTier ?? "?"}) · implementation
+                tier {r.implementerTier}
+              </p>
+              {r.summary && <p>{r.summary}</p>}
+              {r.error && <p className="error">{r.error}</p>}
+              <ul className="list">
+                {r.comments.map((c) => {
+                  const blocking = c.severity === "blocker" || c.severity === "major";
+                  return (
+                    <li key={c.id}>
+                      <div>
+                        <span className="tag">{c.severity}</span>{" "}
+                        <span className="tag">{c.category.replaceAll("_", " ")}</span>{" "}
+                        {c.path && (
+                          <code>
+                            {c.path}
+                            {c.line ? `:${c.line}` : ""}
+                          </code>
+                        )}
+                        <p>{c.body}</p>
+                        {c.suggestion && <pre className="adr">{c.suggestion}</pre>}
+                        {c.resolvedAt ? (
+                          <p className="empty">
+                            {c.resolution}
+                            {c.resolutionNote ? `: ${c.resolutionNote}` : ""}
+                          </p>
+                        ) : (
+                          i === 0 &&
+                          (blocking ? canWaive : canWrite) && (
+                            <CommentActions
+                              orgId={orgId}
+                              runId={runId}
+                              commentId={c.id}
+                              blocking={blocking}
+                            />
+                          )
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+          {run.status === "pr_opened" && canWrite && !reviewing && (
+            <RequestReviewButton orgId={orgId} runId={runId} />
+          )}
+        </section>
+      )}
 
       {run.agentSummary && (
         <section className="card">
