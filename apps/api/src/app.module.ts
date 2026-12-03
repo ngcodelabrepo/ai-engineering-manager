@@ -11,6 +11,7 @@ import { PlanningModule } from "./planning/planning.module.js";
 import { GitHubModule } from "./github/github.module.js";
 import { ExecutionModule } from "./execution/execution.module.js";
 import { ReviewModule } from "./review/review.module.js";
+import { MergeModule } from "./merge/merge.module.js";
 import { ProjectsModule } from "./projects/projects.module.js";
 
 /**
@@ -35,6 +36,7 @@ export class AppModule {
         GitHubModule,
         ExecutionModule,
         ReviewModule,
+        MergeModule,
       ],
       controllers: [HealthController],
     };

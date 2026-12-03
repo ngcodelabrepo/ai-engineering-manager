@@ -51,6 +51,9 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
         )}
       </section>
       {CAN_WRITE.has(org.role) && <CreateProjectForm orgId={orgId} />}
+      <p>
+        <Link href={`/orgs/${orgId}/approvals`}>Approvals</Link>
+      </p>
       <section className="card" aria-label="GitHub">
         <h2>GitHub</h2>
         {!github.configured ? (
