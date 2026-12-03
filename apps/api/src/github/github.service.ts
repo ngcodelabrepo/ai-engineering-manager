@@ -263,7 +263,14 @@ export class GitHubService {
   async mintGitCredentials(
     orgId: string,
     projectId: string,
-    grant: { mode: GitGrant["mode"]; subject: string; pushPrefix?: string },
+    grant: {
+      mode: GitGrant["mode"];
+      subject: string;
+      pushPrefix?: string;
+      /** "agent_run" when minted for an agent run (subject is the run ID). */
+      actorType?: "user" | "agent_run";
+      ttlSeconds?: number;
+    },
     proxyBaseUrl: string,
   ) {
     const link = await this.getLink(orgId, projectId);
@@ -273,7 +280,7 @@ export class GitHubService {
     if (!pushPrefix.startsWith(AI_REF_PREFIX)) {
       throw new UnprocessableEntityException(`pushPrefix must be under ${AI_REF_PREFIX}`);
     }
-    const ttl = 60 * 60;
+    const ttl = grant.ttlSeconds ?? 60 * 60;
     const token = await this.tokens.mintGit(
       { orgId, projectId, mode: grant.mode, pushPrefix, subject: grant.subject },
       ttl,
@@ -281,7 +288,7 @@ export class GitHubService {
     await this.db.transaction((tx) =>
       this.audit.append(tx, {
         orgId,
-        actor: { type: "user", id: grant.subject },
+        actor: { type: grant.actorType ?? "user", id: grant.subject },
         action: "github.git_token_minted",
         subject: { type: "project", id: projectId },
         payload: { repository: link.fullName, mode: grant.mode, pushPrefix },
@@ -401,5 +408,47 @@ export class GitHubService {
         payload: { refs, ...(refused ? { reasons: Object.fromEntries(refused) } : {}) },
       }),
     );
+  }
+
+  /** Opens a pull request from an ai/ branch of the project's linked repository. */
+  async openPullRequest(
+    orgId: string,
+    projectId: string,
+    pr: { title: string; head: string; body: string },
+    actor: { type: "user" | "agent_run"; id: string },
+  ) {
+    this.requireApp();
+    const [row] = await this.db
+      .select({ link: repositoryLinks, inst: installations })
+      .from(repositoryLinks)
+      .innerJoin(installations, eq(installations.id, repositoryLinks.installationId))
+      .where(and(eq(repositoryLinks.orgId, orgId), eq(repositoryLinks.projectId, projectId)));
+    if (!row || row.inst.removedAt || row.inst.suspended) {
+      throw new ConflictException({
+        code: "no_repository",
+        message: "The project has no usable repository.",
+      });
+    }
+    const opened = await this.app.createPullRequest(
+      row.inst.githubInstallationId,
+      row.link.githubRepoId,
+      row.link.fullName,
+      { ...pr, base: row.link.defaultBranch },
+    );
+    await this.db.transaction((tx) =>
+      this.audit.append(tx, {
+        orgId,
+        actor,
+        action: "github.pull_request_opened",
+        subject: { type: "project", id: projectId },
+        payload: {
+          repository: row.link.fullName,
+          head: pr.head,
+          number: opened.number,
+          url: opened.url,
+        },
+      }),
+    );
+    return { ...opened, repository: row.link.fullName, base: row.link.defaultBranch };
   }
 }

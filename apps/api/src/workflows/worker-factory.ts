@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { ArchitectureActivitiesService } from "../architecture/architecture.activities.js";
 import { ARCHITECTURE_TASK_QUEUE } from "../architecture/runner.js";
+import type { ExecutionActivitiesService } from "../execution/execution.activities.js";
 import type { PlanningActivitiesService } from "../planning/planning.activities.js";
 
 /** Workflow entry file: the .ts source under Vitest, the compiled .js in dist. */
@@ -20,11 +21,13 @@ export function createArchitectureWorker(opts: {
   namespace: string;
   activities: ArchitectureActivitiesService;
   planning?: PlanningActivitiesService;
+  execution?: ExecutionActivitiesService;
   taskQueue?: string;
   identity?: string;
 }): Promise<Worker> {
   const a = opts.activities;
   const p = opts.planning;
+  const e = opts.execution;
   return Worker.create({
     connection: opts.connection,
     namespace: opts.namespace,
@@ -52,6 +55,7 @@ export function createArchitectureWorker(opts: {
             failPlan: p.failPlan.bind(p),
           }
         : {}),
+      ...(e ? { executeRun: e.executeRun.bind(e) } : {}),
     },
   });
 }

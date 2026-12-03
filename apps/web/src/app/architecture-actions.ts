@@ -162,3 +162,33 @@ export async function changeDependency(
   revalidatePath(path);
   return { done: true };
 }
+
+export async function startTicketRun(
+  orgId: string,
+  planId: string,
+  ticketId: string,
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const path = `/orgs/${orgId}/plans/${planId}`;
+  const confirm = form.get("confirm") === "yes";
+  let id: string;
+  try {
+    id = (
+      await api<{ id: string }>(`/orgs/${orgId}/tickets/${ticketId}/runs`, {
+        method: "POST",
+        body: confirm ? { confirm: true } : {},
+      })
+    ).id;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409 && err.code === "confirm_cost") {
+      return { confirm: err.message };
+    }
+    if (err instanceof ApiError && (err.status === 409 || err.status === 503)) {
+      return { error: err.message };
+    }
+    return fail(err, path);
+  }
+  revalidatePath(path);
+  redirect(`/orgs/${orgId}/ticket-runs/${id}`);
+}

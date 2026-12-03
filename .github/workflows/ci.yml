@@ -89,9 +89,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @aiem/shared build
       - name: Build sandbox images
         run: pnpm sandbox:images
-      - name: Sandbox acceptance tests (egress, secrets, timeout, limits)
+      - name: Sandbox and ticket-run tests (egress, secrets, timeout, limits, full pipeline)
         run: pnpm --filter @aiem/api test:sandbox
         env:
           AIEM_REQUIRE_DOCKER: "1"

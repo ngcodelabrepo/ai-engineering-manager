@@ -7,6 +7,7 @@ import { ModelsService, modelRef } from "../models/models.service.js";
 import { ALERT_THRESHOLDS, MIN_OUTPUT_TOKENS, monthOf, type BudgetLimits } from "./budget.js";
 import { budgetAlerts, modelInvocations } from "./gateway.schema.js";
 import { costOf, estimatePromptTokens, worstCase, type TokenUsage } from "./pricing.js";
+import { usageOf, type StreamEvent } from "./provider.js";
 import { ProviderError, type GatewayMessage, type ModelProvider } from "./provider.js";
 import type { RunContext } from "./run-token.js";
 
@@ -192,6 +193,151 @@ export class GatewayService {
     );
   }
 
+  /**
+   * Anthropic Messages API passthrough for agent SDKs in sandboxes (MA-10). The run token's
+   * allocation decides the model; the budget is reserved, max_tokens fitted, server-side tools
+   * removed, and the real cost settled from the response's usage, also for partial streams.
+   * Retries and fallbacks happen only before the first byte reaches the client.
+   */
+  async anthropic(
+    ctx: RunContext,
+    body: Record<string, unknown>,
+    opts: { betas?: string; signal?: AbortSignal; onEvent?: (ev: StreamEvent) => void },
+  ): Promise<Record<string, unknown> | null> {
+    const refs = ctx.models ?? [];
+    if (!refs.length) {
+      throw new HttpException(
+        { code: "no_allocation", message: "This run token carries no model allocation." },
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    const requested = Number(body.max_tokens);
+    if (!Number.isInteger(requested) || requested < 1) {
+      throw new HttpException(
+        { code: "invalid_request", message: "max_tokens must be a positive integer" },
+        400,
+      );
+    }
+    const clean = sanitizeAnthropicBody(body, ctx.effort);
+    const failures: string[] = [];
+    let attempts = 0;
+
+    for (const ref of refs) {
+      const model = await this.models.getModel(ref);
+      if (!model || model.status !== "active") {
+        failures.push(`${ref}: not an active registry model`);
+        continue;
+      }
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt++) {
+        attempts++;
+        const raw = { modelId: model.modelId, body: clean, betas: opts.betas, signal: opts.signal };
+        let promptTokens: number;
+        try {
+          promptTokens = await this.provider.countTokensRaw(raw);
+        } catch (err) {
+          if (err instanceof ProviderError && err.retryable) {
+            failures.push(`${ref} attempt ${attempt}: token count failed: ${err.message}`);
+            if (attempt < MAX_ATTEMPTS_PER_MODEL) await this.sleep(1000 * 2 ** (attempt - 1));
+            continue;
+          }
+          throw providerRejected(ref, err);
+        }
+        const reservation = await this.reserve(
+          ctx,
+          model,
+          { model: ref, messages: [], maxTokens: Math.min(requested, model.maxOutputTokens) },
+          attempts,
+          promptTokens,
+        );
+        const sent = fitThinking({ ...clean, max_tokens: reservation.maxTokens });
+        const started = Date.now();
+        let usage: TokenUsage | undefined;
+        let streamed = false;
+        let stopReason: string | null = null;
+        try {
+          let result: Record<string, unknown> | null = null;
+          if (opts.onEvent) {
+            for await (const ev of this.provider.streamRaw({ ...raw, body: sent })) {
+              if (ev.type === "message_start") {
+                usage = usageOf(
+                  (ev.message as Record<string, unknown>)?.usage as Record<string, unknown>,
+                );
+              } else if (ev.type === "message_delta") {
+                usage = usageOf(ev.usage as Record<string, unknown>, usage);
+                stopReason =
+                  ((ev.delta as Record<string, unknown>)?.stop_reason as string) ?? stopReason;
+              }
+              streamed = true;
+              opts.onEvent(ev.type === "message_start" ? withModel(ev, ref) : ev);
+            }
+          } else {
+            result = await this.provider.sendRaw({ ...raw, body: sent });
+            usage = usageOf(result.usage as Record<string, unknown>);
+            stopReason = (result.stop_reason as string) ?? null;
+            result = { ...result, model: ref };
+          }
+          await this.settle(reservation.id, model, usage, started, stopReason, null);
+          await this.raiseAlerts(ctx.orgId);
+          return result;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          // Tokens already produced are spent even when the stream breaks.
+          await this.settle(reservation.id, model, usage, started, null, message);
+          if (streamed || !(err instanceof ProviderError) || !err.retryable) {
+            if (err instanceof ProviderError) throw providerRejected(ref, err);
+            throw err;
+          }
+          failures.push(`${ref} attempt ${attempt}: ${message}`);
+          if (attempt < MAX_ATTEMPTS_PER_MODEL) await this.sleep(1000 * 2 ** (attempt - 1));
+        }
+      }
+    }
+    throw new HttpException(
+      { code: "all_models_failed", message: "Every model in the allocation failed", failures },
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+  }
+
+  /** Free token count for the run's model (no budget needed). */
+  async anthropicCountTokens(ctx: RunContext, body: Record<string, unknown>, betas?: string) {
+    const model = ctx.models?.length ? await this.models.getModel(ctx.models[0]!) : null;
+    if (!model)
+      throw new HttpException({ code: "no_allocation", message: "No model allocation." }, 403);
+    return {
+      input_tokens: await this.provider.countTokensRaw({
+        modelId: model.modelId,
+        body: sanitizeAnthropicBody(body, undefined),
+        betas,
+      }),
+    };
+  }
+
+  private async settle(
+    id: string,
+    model: ModelRow,
+    usage: TokenUsage | undefined,
+    started: number,
+    stopReason: string | null,
+    error: string | null,
+  ) {
+    const spentSomething = Boolean(usage && (usage.inputTokens || usage.outputTokens));
+    await this.db
+      .update(modelInvocations)
+      .set({
+        status: error && !spentSomething ? "failed" : "completed",
+        costUsd: usage ? costOf(model.pricing, usage) : 0,
+        inputTokens: usage?.inputTokens ?? 0,
+        outputTokens: usage?.outputTokens ?? 0,
+        cacheReadTokens: usage?.cacheReadTokens ?? 0,
+        cacheWriteTokens: usage?.cacheWriteTokens ?? 0,
+        latencyMs: Date.now() - started,
+        stopReason,
+        ...(error ? { error: error.slice(0, 1000) } : {}),
+        completedAt: sql`now()`,
+      })
+      .where(eq(modelInvocations.id, id));
+  }
+
   /** Spent so far (completed calls + live reservations), for the month, the run and the ticket. */
   private async spent(tx: Pick<Db, "select">, ctx: RunContext, monthStart: Date) {
     const staleBefore = new Date(Date.now() - STALE_RESERVATION_MS);
@@ -336,4 +482,74 @@ export class GatewayService {
       byTicket,
     };
   }
+}
+
+/** Request fields the passthrough forwards. Everything else is dropped. */
+const ANTHROPIC_FIELDS = new Set([
+  "max_tokens",
+  "messages",
+  "system",
+  "tools",
+  "tool_choice",
+  "temperature",
+  "top_p",
+  "top_k",
+  "stop_sequences",
+  "thinking",
+  "output_config",
+  "context_management",
+]);
+
+/**
+ * Keeps only standard fields and client-side tools. Server-side tools (web search, web fetch,
+ * code execution, MCP connectors) would let the model reach the internet from Anthropic's side,
+ * around the sandbox's egress controls, so they are removed.
+ */
+export function sanitizeAnthropicBody(
+  body: Record<string, unknown>,
+  effort: RunContext["effort"],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(body)) if (ANTHROPIC_FIELDS.has(k)) out[k] = v;
+  if (Array.isArray(out.tools)) {
+    out.tools = (out.tools as Array<Record<string, unknown>>).filter(
+      (t) => t.type === undefined || t.type === "custom",
+    );
+    if ((out.tools as unknown[]).length === 0) {
+      delete out.tools;
+      delete out.tool_choice;
+    }
+  }
+  if (effort) {
+    const oc = (out.output_config ?? {}) as Record<string, unknown>;
+    out.output_config = { ...oc, effort };
+  }
+  return out;
+}
+
+/** Keeps extended thinking inside a max_tokens that was lowered to fit the budget. */
+function fitThinking(body: Record<string, unknown>): Record<string, unknown> {
+  const t = body.thinking as { type?: string; budget_tokens?: number } | undefined;
+  const max = body.max_tokens as number;
+  if (t?.type === "enabled" && typeof t.budget_tokens === "number" && t.budget_tokens >= max) {
+    if (max <= 1024) {
+      const rest = { ...body };
+      delete rest.thinking;
+      return rest;
+    }
+    return { ...body, thinking: { ...t, budget_tokens: max - 1 } };
+  }
+  return body;
+}
+
+function withModel(ev: StreamEvent, ref: string): StreamEvent {
+  return { ...ev, message: { ...(ev.message as Record<string, unknown>), model: ref } };
+}
+
+function providerRejected(ref: string, err: unknown) {
+  const e = err as ProviderError;
+  return new HttpException(
+    { code: "provider_rejected", message: `${ref}: ${e.message}`, providerStatus: e.status },
+    e.status && e.status < 500 ? e.status : HttpStatus.BAD_GATEWAY,
+  );
 }

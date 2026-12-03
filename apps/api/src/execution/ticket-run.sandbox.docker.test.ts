@@ -1,0 +1,134 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { tickets } from "../planning/planning.schema.js";
+import { DockerClient } from "../sandbox/docker.js";
+import { SandboxRunner } from "../sandbox/runner.js";
+import { FakeGitHub } from "../test/fake-github.js";
+import { linkRepository, projectWithPlan } from "../test/flows.js";
+import { startTestApp } from "../test/test-app.js";
+import type { ExecutionConfig } from "./config.js";
+import { TICKET_RUNNER, type InProcessTicketRunner } from "./runner.js";
+
+/**
+ * MA-10 pipeline on real Docker, model calls off (scripted agent, no cost): clone through the
+ * git proxy -> change -> the platform runs the tests -> push the ai/ branch -> pull request.
+ * Run with `pnpm --filter @aiem/api test:sandbox` (needs `pnpm sandbox:images`).
+ */
+vi.setConfig({ testTimeout: 180_000, hookTimeout: 120_000 });
+const docker = new DockerClient();
+const runner = new SandboxRunner(docker, []);
+const problem = await runner.check().catch((e: Error) => e.message);
+if (problem && process.env.AIEM_REQUIRE_DOCKER === "1") throw new Error(`needs Docker: ${problem}`);
+
+const REPO = "acme/shop";
+const SEED = {
+  "package.json": JSON.stringify(
+    { name: "shop", private: true, scripts: { test: "node --test" } },
+    null,
+    2,
+  ),
+  "sum.js": "module.exports = (a, b) => a + b;\n",
+  "test/sum.test.js":
+    'const test = require("node:test");\nconst assert = require("node:assert");\nconst sum = require("../sum.js");\ntest("adds", () => assert.equal(sum(2, 3), 5));\n',
+};
+
+describe.skipIf(Boolean(problem))("ticket run in a sandbox (scripted agent)", () => {
+  const gh = new FakeGitHub();
+  const config: ExecutionConfig = {
+    sandboxApiUrl: "",
+    allowHosts: [],
+    maxTurns: 10,
+    timeouts: { prepareMs: 120_000, agentMs: 120_000, testMs: 120_000, pushMs: 120_000 },
+  };
+  let app: Awaited<ReturnType<typeof startTestApp>>;
+  let t: Awaited<ReturnType<typeof projectWithPlan>>;
+
+  beforeAll(async () => {
+    gh.addInstallation(101, "acme", [{ id: 9001, name: "shop", files: SEED }]);
+    await gh.start();
+    app = await startTestApp(
+      { githubApp: gh, sandbox: runner, execution: config },
+      { listenHost: "0.0.0.0" },
+    );
+    // Containers reach this API through their egress proxy at the Docker host's address.
+    config.sandboxApiUrl = app.base.replace("127.0.0.1", "host.docker.internal");
+    t = await projectWithPlan(app);
+    await linkRepository(app, t, 101, 9001);
+  });
+  afterAll(async () => {
+    await app?.close();
+    await gh.stop();
+  });
+
+  async function run(key: string) {
+    const res = await app.call("POST", `/orgs/${t.orgId}/tickets/${t.ticket(key).id}/runs`, {
+      token: t.owner,
+      body: {},
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    await app.get<InProcessTicketRunner>(TICKET_RUNNER).last;
+    return (
+      await app.call("GET", `/orgs/${t.orgId}/ticket-runs/${res.body.id}`, { token: t.owner })
+    ).body;
+  }
+
+  it("clones, changes, tests, pushes an ai/ branch and opens a pull request", async () => {
+    const mainBefore = gh.ref(REPO, "refs/heads/main");
+    const r = await run("T-1");
+    expect(r.error ?? null, r.log).toBeNull();
+    expect(r).toMatchObject({
+      status: "pr_opened",
+      mode: "scripted",
+      testCommand: "npm test",
+      testExitCode: 0,
+      changedFiles: ["AIEM_RUNS.md"],
+      prNumber: 1,
+      costUsd: 0,
+    });
+    expect(r.branch).toMatch(/^ai\/t-1\//);
+    expect(r.testOutput).toMatch(/pass 1/);
+
+    const pr = gh.pulls[0]!;
+    expect(pr).toMatchObject({
+      fullName: REPO,
+      head: r.branch,
+      base: "main",
+      title: expect.stringMatching(/^T-1: /),
+    });
+    expect(pr.body).toContain("npm test");
+    expect(gh.ref(REPO, `refs/heads/${r.branch}`)).toBe(pr.headSha);
+    expect(pr.headSha).toBe(r.headSha);
+    // Only the ai/ branch changed: main is untouched.
+    expect(gh.ref(REPO, "refs/heads/main")).toBe(mainBefore);
+
+    const [ticket] = await app.db
+      .select()
+      .from(tickets)
+      .where(eq(tickets.id, t.ticket("T-1").id));
+    expect(ticket!.status).toBe("review_pending");
+  });
+
+  it("does not push or open a pull request when the tests fail", async () => {
+    gh.commit(REPO, "main", { "sum.js": "module.exports = (a, b) => a - b;\n" }, "Break sum");
+    await app.db
+      .update(tickets)
+      .set({ status: "ready" })
+      .where(eq(tickets.id, t.ticket("T-2").id));
+    const r = await run("T-2");
+    expect(r).toMatchObject({ status: "failed", testExitCode: 1 });
+    expect(r.error).toMatch(/tests failed/);
+    expect(r.testOutput).toMatch(/fail 1/);
+    expect(gh.ref(REPO, `refs/heads/${r.branch}`)).toBeNull();
+    expect(gh.pulls).toHaveLength(1);
+    const [ticket] = await app.db
+      .select()
+      .from(tickets)
+      .where(eq(tickets.id, t.ticket("T-2").id));
+    expect(ticket!.status).toBe("ready");
+  });
+
+  it("leaves no sandbox behind", async () => {
+    const f = encodeURIComponent(JSON.stringify({ label: ["dev.aiem.sandbox=1"] }));
+    expect(await docker.call<unknown[]>("GET", `/containers/json?all=1&filters=${f}`)).toEqual([]);
+  });
+});

@@ -1,5 +1,6 @@
 // Temporal workflows hosted by the API's worker process (src/worker.ts). Deterministic sandbox:
 // no I/O here; all side effects are activities.
+import type { TicketRunInput } from "../execution/types.js";
 import { proxyActivities } from "@temporalio/workflow";
 import {
   architectureProcess,
@@ -63,4 +64,16 @@ export async function planningWorkflow(input: PlanningInput): Promise<"ready" | 
     },
     input,
   );
+}
+
+const ticketRunSteps = proxyActivities<{ executeRun(input: TicketRunInput): Promise<string> }>({
+  // One sandbox per run: the whole run is one activity, bounded by the run's own timeouts.
+  startToCloseTimeout: "80 minutes",
+  // Not retried automatically: a run spends money and pushes code; a person starts another.
+  retry: { maximumAttempts: 1 },
+});
+
+/** A ticket run: agent in a sandbox -> tests -> ai/ branch -> pull request. */
+export async function ticketRunWorkflow(input: TicketRunInput): Promise<string> {
+  return ticketRunSteps.executeRun(input);
 }

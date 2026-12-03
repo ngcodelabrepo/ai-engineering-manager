@@ -231,3 +231,50 @@ describe.skipIf(Boolean(problem))("sandbox runner on Docker", () => {
     expect(await leftovers("orphan")).toBe(0);
   });
 });
+
+describe.skipIf(Boolean(problem))("sandbox sessions", () => {
+  it("keeps the workspace across commands and holds credentials outside it", async () => {
+    const s = await runner.open({ runId: "session" });
+    try {
+      await s.writeFiles({ "a.txt": "one" });
+      expect((await s.exec(["sh", "-c", "cat a.txt; echo two > b.txt"])).stdout).toBe("one");
+      expect((await s.exec(["cat", "b.txt"])).stdout).toBe("two\n");
+      await s.writeSecret("gateway-token", "run-scoped-value");
+      const r = await s.exec([
+        "node",
+        "-e",
+        `const fs = require("fs");
+         const st = fs.statSync("/run/aiem/gateway-token");
+         console.log(JSON.stringify({
+           value: fs.readFileSync("/run/aiem/gateway-token", "utf8"),
+           mode: (st.mode & 0o777).toString(8),
+           uid: st.uid,
+           inEnv: Object.values(process.env).some((v) => v.includes("run-scoped-value")),
+           inWorkspace: fs.readdirSync("/workspace"),
+         }));`,
+      ]);
+      expect(JSON.parse(r.stdout)).toEqual({
+        value: "run-scoped-value",
+        mode: "400",
+        uid: 10001,
+        inEnv: false,
+        inWorkspace: ["a.txt", "b.txt"],
+      });
+      expect((await s.readFiles("b.txt")).get("b.txt")?.toString()).toBe("two\n");
+      await expect(s.writeSecret("../x", "v")).rejects.toThrow();
+    } finally {
+      await s.close();
+    }
+    expect(await leftovers("session")).toBe(0);
+  });
+
+  it("a timeout kills the session for good", async () => {
+    const s = await runner.open({ runId: "session-timeout" });
+    try {
+      expect((await s.exec(["sleep", "60"], { timeoutMs: 1000 })).timedOut).toBe(true);
+      await expect(s.exec(["true"])).rejects.toThrow(/killed/);
+    } finally {
+      await s.close();
+    }
+  });
+});

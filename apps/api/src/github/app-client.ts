@@ -22,6 +22,17 @@ export type RepoPermissions = Partial<
     "read" | "write"
   >
 >;
+export interface PullRequestInput {
+  title: string;
+  /** Branch name (must start with ai/). */
+  head: string;
+  base: string;
+  body: string;
+}
+export interface PullRequest {
+  number: number;
+  url: string;
+}
 export interface RepoToken {
   token: string;
   expiresAt: Date;
@@ -40,6 +51,13 @@ export interface GitHubApp {
   getInstallation(installationId: number): Promise<GitHubInstallation>;
   /** Installations of this App (used by setup checks and the live test). */
   listInstallations(): Promise<GitHubInstallation[]>;
+  /** Opens a pull request from an ai/ branch, with a token scoped to pull requests only. */
+  createPullRequest(
+    installationId: number,
+    repositoryId: number,
+    fullName: string,
+    pr: PullRequestInput,
+  ): Promise<PullRequest>;
   /** Deletes an ai/ branch (cleanup after merge or abandon). Refuses anything else. */
   deleteBranch(
     installationId: number,
@@ -78,6 +96,9 @@ export class UnconfiguredGitHubApp implements GitHubApp {
     return Promise.reject(new GitHubNotConfigured());
   }
   deleteBranch(): Promise<void> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  createPullRequest(): Promise<PullRequest> {
     return Promise.reject(new GitHubNotConfigured());
   }
   repoToken(): Promise<RepoToken> {
@@ -187,6 +208,34 @@ export class GitHubAppClient implements GitHubApp {
       accountType: i.account.type,
       suspended: i.suspended_at !== null,
     }));
+  }
+
+  async createPullRequest(
+    installationId: number,
+    repositoryId: number,
+    fullName: string,
+    pr: PullRequestInput,
+  ): Promise<PullRequest> {
+    if (!pr.head.startsWith("ai/")) throw new Error("pull requests come only from ai/ branches");
+    const { token } = await this.repoToken(installationId, repositoryId, {
+      pull_requests: "write",
+      metadata: "read",
+    });
+    const res = await this.request<{ number: number; html_url: string }>(
+      `/repos/${fullName}/pulls`,
+      {
+        method: "POST",
+        token,
+        body: {
+          title: pr.title,
+          head: pr.head,
+          base: pr.base,
+          body: pr.body,
+          maintainer_can_modify: false,
+        },
+      },
+    );
+    return { number: res.number, url: res.html_url };
   }
 
   async deleteBranch(

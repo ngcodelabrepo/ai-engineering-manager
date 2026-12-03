@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { PGlite } from "@electric-sql/pglite";
 import { Controller, Module, Param, Post, type INestApplication } from "@nestjs/common";
+import { configureApp } from "../app-setup.js";
 import { NestFactory } from "@nestjs/core";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -37,7 +38,10 @@ export async function startTestApp(
     | "githubApp"
     | "githubTokens"
     | "githubWebhookSecret"
+    | "sandbox"
+    | "execution"
   > = {},
+  options: { listenHost?: string } = {},
 ) {
   const pglite = new PGlite();
   const db = drizzle(pglite, { schema });
@@ -75,8 +79,9 @@ export async function startTestApp(
     logger: false,
     rawBody: true,
   });
-  app.setGlobalPrefix("api/v1");
-  await app.listen(0, "127.0.0.1");
+  configureApp(app);
+  // Sandbox tests reach the API from containers, so they listen on every interface.
+  await app.listen(0, options.listenHost ?? "127.0.0.1");
   const { port } = app.getHttpServer().address() as AddressInfo;
   const base = `http://127.0.0.1:${port}/api/v1`;
 

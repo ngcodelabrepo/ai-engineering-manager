@@ -57,4 +57,10 @@ test("plan tickets from a locked architecture and reject a dependency cycle", as
   await t3.getByRole("button", { name: "Remove T-2" }).click();
   await expect(t3.getByTestId("ticket-status")).toHaveText("ready");
   await expect(t3.getByTestId("ticket-depends")).toHaveText("none");
+
+  // Ready tickets can be handed to an agent; without a linked repository the platform says so.
+  const run = page.getByRole("form", { name: "Run agent on T-1" });
+  await run.getByRole("button", { name: "Run agent" }).click();
+  await expect(run.getByRole("alert")).toContainText("Link a repository to the project first.");
+  await expect(page.getByRole("form", { name: "Run agent on T-2" })).toHaveCount(0);
 });

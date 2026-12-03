@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,6 +8,8 @@ import type {
   GitHubApp,
   GitHubInstallation,
   GitHubRepository,
+  PullRequest,
+  PullRequestInput,
   RepoPermissions,
   RepoToken,
 } from "../github/app-client.js";
@@ -43,13 +45,20 @@ export class FakeGitHub implements GitHubApp {
     repositoryId: number;
     permissions: RepoPermissions;
   }[] = [];
+  /** Pull requests opened, per repository. */
+  readonly pulls: Array<PullRequestInput & PullRequest & { fullName: string; headSha: string }> =
+    [];
   /** Requests that reached the git server: "METHOD path". */
   readonly gitRequests: string[] = [];
   private readonly tokens = new Map<string, { repo: string; write: boolean }>();
   private server?: Server;
 
-  /** Adds an installation with bare repositories, each with a README on main. */
-  addInstallation(id: number, account: string, repos: { id: number; name: string }[]) {
+  /** Adds an installation with bare repositories; `files` seed main (default: an empty commit). */
+  addInstallation(
+    id: number,
+    account: string,
+    repos: { id: number; name: string; files?: Record<string, string> }[],
+  ) {
     const list: GitHubRepository[] = [];
     for (const r of repos) {
       const fullName = `${account}/${r.name}`;
@@ -57,6 +66,11 @@ export class FakeGitHub implements GitHubApp {
       git(["init", "--bare", "-q", "-b", "main", bare]);
       const work = mkdtempSync(join(tmpdir(), "aiem-seed-"));
       git(["init", "-q", "-b", "main", work]);
+      for (const [path, content] of Object.entries(r.files ?? {})) {
+        mkdirSync(join(work, path, ".."), { recursive: true });
+        writeFileSync(join(work, path), content);
+      }
+      git(["add", "-A"], work);
       git(["commit", "-q", "--allow-empty", "-m", "Initial commit"], work);
       git(["push", "-q", bare, "main"], work);
       rmSync(work, { recursive: true, force: true });
@@ -73,6 +87,23 @@ export class FakeGitHub implements GitHubApp {
 
   barePath(fullName: string) {
     return join(this.root, `${fullName}.git`);
+  }
+
+  /** Commits files straight to a branch of the "GitHub" repository (test setup only). */
+  commit(fullName: string, branch: string, files: Record<string, string>, message = "Update") {
+    const work = mkdtempSync(join(tmpdir(), "aiem-commit-"));
+    try {
+      git(["clone", "-q", "--branch", branch, this.barePath(fullName), work]);
+      for (const [path, content] of Object.entries(files)) {
+        mkdirSync(join(work, path, ".."), { recursive: true });
+        writeFileSync(join(work, path), content);
+      }
+      git(["add", "-A"], work);
+      git(["commit", "-q", "-m", message], work);
+      git(["push", "-q", "origin", branch], work);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   }
 
   /** A ref in the "GitHub" repository, or null. */
@@ -107,6 +138,27 @@ export class FakeGitHub implements GitHubApp {
   ) {
     if (!branch.startsWith("ai/")) throw new Error("only ai/ branches can be deleted");
     git(["--git-dir", this.barePath(fullName), "update-ref", "-d", `refs/heads/${branch}`]);
+  }
+
+  async createPullRequest(
+    _installationId: number,
+    _repositoryId: number,
+    fullName: string,
+    pr: PullRequestInput,
+  ): Promise<PullRequest> {
+    if (!pr.head.startsWith("ai/")) throw new Error("pull requests come only from ai/ branches");
+    const headSha = this.ref(fullName, `refs/heads/${pr.head}`);
+    if (!headSha) throw new Error(`GitHub 422: head ${pr.head} does not exist`);
+    const number = this.pulls.length + 1;
+    const created = {
+      ...pr,
+      fullName,
+      headSha,
+      number,
+      url: `https://github.com/${fullName}/pull/${number}`,
+    };
+    this.pulls.push(created);
+    return { number, url: created.url };
   }
 
   async listInstallationRepositories(id: number): Promise<GitHubRepository[]> {

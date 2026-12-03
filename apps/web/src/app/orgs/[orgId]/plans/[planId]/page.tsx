@@ -2,6 +2,7 @@ import Link from "next/link";
 import { api, handlePageError, type Me, type Plan, type PlanTicket } from "../../../../../lib/api";
 import { RefreshWhileGenerating } from "../../../../refresh";
 import { DependencyEditor } from "./dependencies";
+import { RunTicketButton } from "./run-button";
 
 export const dynamic = "force-dynamic";
 
@@ -91,6 +92,7 @@ export default async function PlanPage({
                         <th scope="col">Complexity</th>
                         <th scope="col">Agent</th>
                         <th scope="col">Depends on</th>
+                        <th scope="col">Agent run</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -178,6 +180,24 @@ function TicketRow({
             dependsOn={t.dependsOn}
             candidates={keys}
           />
+        )}
+      </td>
+      <td>
+        {t.latestRun && (
+          <p>
+            <Link href={`/orgs/${orgId}/ticket-runs/${t.latestRun.id}`} data-testid="run-status">
+              {t.latestRun.status.replace("_", " ")}
+            </Link>
+            {t.latestRun.prUrl && (
+              <>
+                {" · "}
+                <a href={t.latestRun.prUrl}>pull request</a>
+              </>
+            )}
+          </p>
+        )}
+        {canEdit && t.status === "ready" && (
+          <RunTicketButton orgId={orgId} planId={planId} ticketId={t.id} ticketKey={t.key} />
         )}
       </td>
     </tr>
