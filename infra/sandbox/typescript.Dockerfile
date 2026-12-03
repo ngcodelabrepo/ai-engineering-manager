@@ -1,6 +1,6 @@
 # TypeScript sandbox image (docs/sandbox.md). Build: pnpm sandbox:images
 # Agents' install, build and test commands run here as an unprivileged user, read-only root.
-FROM node:24-bookworm-slim
+FROM node:25-bookworm-slim
 ARG PNPM_VERSION=10.28.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
