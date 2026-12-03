@@ -24,21 +24,27 @@ export const SANDBOX_DEFAULTS = {
 /** Hosts every TypeScript run may reach unless the caller narrows the list. */
 export const DEFAULT_ALLOW_HOSTS = ["registry.npmjs.org"];
 
-export interface SandboxSpec {
-  /** Label for audit and cleanup, e.g. the agent run ID. */
+/** Where run-scoped credentials live inside the sandbox: a private, small, in-memory folder. */
+export const SECRETS_DIR = "/run/aiem";
+
+export interface SessionSpec {
+  /** Label for audit and cleanup, e.g. the ticket run ID. */
   runId: string;
-  command: string[];
   image?: string;
   env?: Record<string, string>;
-  /** Files written into /workspace before the command starts (relative paths). */
+  /** Files written into /workspace before anything runs (relative paths). */
   files?: Record<string, string | Buffer>;
   /** Egress allow-list: "host", "host:port" or "*.suffix". Default: the npm registry. */
   allowHosts?: string[];
-  timeoutMs?: number;
   memoryMb?: number;
   cpus?: number;
   pids?: number;
   workspaceMb?: number;
+}
+
+export interface SandboxSpec extends SessionSpec {
+  command: string[];
+  timeoutMs?: number;
   outputBytes?: number;
   /** Files or directories (relative to /workspace) to read back before the sandbox is removed. */
   collect?: string[];
@@ -52,7 +58,7 @@ export interface EgressEvent {
   reason?: string;
 }
 
-export interface SandboxResult {
+export interface ExecResult {
   exitCode: number | null;
   timedOut: boolean;
   oomKilled: boolean;
@@ -61,6 +67,9 @@ export interface SandboxResult {
   /** Output beyond the cap was dropped. */
   truncated: boolean;
   durationMs: number;
+}
+
+export interface SandboxResult extends ExecResult {
   egress: EgressEvent[];
   /** Collected files, keyed by path relative to /workspace. */
   files: Map<string, Buffer>;
@@ -76,17 +85,156 @@ const LABEL = "dev.aiem.sandbox";
 const KEEPER = ["sleep", "86400"];
 
 /**
- * Sandbox Runner v1 (MA-9): one locked-down container per command on the local Docker daemon.
+ * One sandbox: a locked-down container that keeps its workspace while commands run in it
+ * (MA-9, sessions for MA-10).
  *
  * - Network: a per-run internal network with no route out. The only way out is a per-run
  *   egress proxy container that allows the listed hosts and logs every attempt.
  * - Limits: CPU, memory (no swap), process count, a size-capped tmpfs workspace, capped output,
- *   and a hard kill at the timeout.
+ *   and a hard kill of the whole container when a command passes its timeout.
  * - Hardening: unprivileged user, read-only root filesystem, all capabilities dropped,
  *   no-new-privileges, init process, no host mounts.
  * - Environment: built only from what the caller lists; credential-like names and platform
- *   secret values are refused (env.ts).
+ *   secret values are refused (env.ts). Run-scoped credentials go to files in /run/aiem.
  */
+export class SandboxSession {
+  private dead = false;
+
+  constructor(
+    private readonly docker: DockerClient,
+    readonly containerId: string,
+    private readonly egressId: string,
+    private readonly cleanup: () => Promise<void>,
+  ) {}
+
+  /** Runs a command in /workspace as the sandbox user. A timeout kills the whole sandbox. */
+  async exec(
+    command: string[],
+    opts: { timeoutMs?: number; outputBytes?: number; cwd?: string } = {},
+  ): Promise<ExecResult> {
+    if (this.dead) throw new Error("this sandbox was killed (an earlier command timed out)");
+    if (!command.length) throw new Error("command is required");
+    const timeoutMs = Math.min(
+      opts.timeoutMs ?? SANDBOX_DEFAULTS.timeoutMs,
+      SANDBOX_DEFAULTS.maxTimeoutMs,
+    );
+    const d = this.docker;
+    const started = Date.now();
+    const exec = await d.call<{ Id: string }>("POST", `/containers/${this.containerId}/exec`, {
+      Cmd: command,
+      User: "10001:10001",
+      WorkingDir: opts.cwd ? `/workspace/${safeRelative(opts.cwd)}` : "/workspace",
+      AttachStdout: true,
+      AttachStderr: true,
+      Tty: false,
+    });
+    const stream = await d.raw(
+      "POST",
+      `/exec/${exec.Id}/start`,
+      { Detach: false, Tty: false },
+      {},
+      0,
+    );
+    const output = collectOutput(stream, opts.outputBytes ?? SANDBOX_DEFAULTS.outputBytes);
+    let timedOut = false;
+    const timer = new Promise<"timeout">((r) => setTimeout(() => r("timeout"), timeoutMs).unref());
+    if ((await Promise.race([output.then(() => "done" as const), timer])) === "timeout") {
+      timedOut = true;
+      this.dead = true;
+      // Kill everything: the container is this run's alone.
+      await d.quietly(d.call("POST", `/containers/${this.containerId}/kill?signal=SIGKILL`));
+    }
+    const out = await output;
+    const info = await d.call<{ ExitCode: number | null }>("GET", `/exec/${exec.Id}/json`);
+    const state = await d.call<{ State: { OOMKilled: boolean; Running: boolean } }>(
+      "GET",
+      `/containers/${this.containerId}/json`,
+    );
+    if (!state.State.Running) this.dead = true;
+    return {
+      exitCode: timedOut ? null : info.ExitCode,
+      timedOut,
+      oomKilled: state.State.OOMKilled || info.ExitCode === 137,
+      stdout: out.stdout,
+      stderr: out.stderr,
+      truncated: out.truncated,
+      durationMs: Date.now() - started,
+    };
+  }
+
+  /** Writes files into /workspace (paths relative to it), owned by the sandbox user. */
+  async writeFiles(files: Record<string, string | Buffer>): Promise<void> {
+    if (!Object.keys(files).length) return;
+    await this.docker.call(
+      "PUT",
+      `/containers/${this.containerId}/archive?path=/workspace`,
+      writeTar(files),
+      { "content-type": "application/x-tar" },
+    );
+  }
+
+  /**
+   * Puts a run-scoped credential in /run/aiem/<name> (mode 0400, in memory, outside the
+   * workspace and the environment). Docker cannot copy into tmpfs, so a tiny command writes it.
+   */
+  async writeSecret(name: string, value: string): Promise<void> {
+    if (!/^[a-z0-9][a-z0-9.-]{0,63}$/.test(name)) throw new Error(`invalid secret name ${name}`);
+    const r = await this.exec(
+      ["sh", "-c", `umask 277 && printf %s "$1" > ${SECRETS_DIR}/$0`, name, value],
+      { timeoutMs: 15_000 },
+    );
+    if (r.exitCode !== 0) throw new Error(`could not write ${name}: ${r.stderr.trim()}`);
+  }
+
+  /** Reads a file or directory under /workspace. Missing paths give an empty map. */
+  async readFiles(path: string): Promise<Map<string, Buffer>> {
+    const rel = safeRelative(path);
+    const res = await this.docker.raw(
+      "GET",
+      `/containers/${this.containerId}/archive?path=${encodeURIComponent(`/workspace/${rel}`)}`,
+    );
+    const chunks: Buffer[] = [];
+    for await (const c of res) chunks.push(c as Buffer);
+    if (res.statusCode === 404) return new Map();
+    if ((res.statusCode ?? 500) >= 400) {
+      throw new DockerError(res.statusCode ?? 500, Buffer.concat(chunks).toString());
+    }
+    // Docker names entries after the last path segment ("out.txt" or "dist/a.js").
+    const parent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "";
+    const files = new Map<string, Buffer>();
+    for (const [name, data] of readTar(Buffer.concat(chunks))) files.set(parent + name, data);
+    return files;
+  }
+
+  /** Every egress attempt so far. */
+  async egress(): Promise<EgressEvent[]> {
+    const events: EgressEvent[] = [];
+    for (const line of (await logsOf(this.docker, this.egressId)).split("\n")) {
+      try {
+        const e = JSON.parse(line) as EgressEvent & { event?: string };
+        if (!e.event && e.host) {
+          events.push({
+            method: e.method,
+            host: e.host,
+            port: e.port,
+            allowed: e.allowed,
+            reason: e.reason,
+          });
+        }
+      } catch {
+        /* not a log line */
+      }
+    }
+    return events;
+  }
+
+  /** Removes the containers, the network and the workspace. Safe to call twice. */
+  close(): Promise<void> {
+    this.dead = true;
+    return this.cleanup();
+  }
+}
+
 export class SandboxRunner {
   constructor(
     private readonly docker = new DockerClient(),
@@ -104,17 +252,12 @@ export class SandboxRunner {
     return null;
   }
 
-  async run(spec: SandboxSpec): Promise<SandboxResult> {
+  /** Starts a sandbox and keeps it until close(). */
+  async open(spec: SessionSpec): Promise<SandboxSession> {
     const image = spec.image ?? SANDBOX_IMAGES.typescript;
     const problem = await this.check(image);
     if (problem) throw new SandboxUnavailable(problem);
-    if (!spec.command.length) throw new Error("command is required");
-    const timeoutMs = Math.min(
-      spec.timeoutMs ?? SANDBOX_DEFAULTS.timeoutMs,
-      SANDBOX_DEFAULTS.maxTimeoutMs,
-    );
     const memoryMb = spec.memoryMb ?? SANDBOX_DEFAULTS.memoryMb;
-    const outputCap = spec.outputBytes ?? SANDBOX_DEFAULTS.outputBytes;
     const allow = (spec.allowHosts ?? DEFAULT_ALLOW_HOSTS).join(",");
     if (!/^[A-Za-z0-9.*:,_-]*$/.test(allow)) throw new Error("invalid allow-list");
 
@@ -126,8 +269,24 @@ export class SandboxRunner {
     const d = this.docker;
     const network = `${name}-net`;
     const volume = `${name}-ws`;
-    const created: { containers: string[]; network?: string; volume?: string } = { containers: [] };
-    const started = Date.now();
+    const created: { containers: string[]; network?: string; volume?: string } = {
+      containers: [],
+    };
+    let cleaned = false;
+    const cleanup = async () => {
+      if (cleaned) return;
+      cleaned = true;
+      for (const id of [...created.containers].reverse()) {
+        await d.quietly(d.call("DELETE", `/containers/${id}?force=1&v=0`)).catch(() => undefined);
+      }
+      if (created.network) {
+        await d.quietly(d.call("DELETE", `/networks/${created.network}`)).catch(() => undefined);
+      }
+      if (created.volume) {
+        await d.quietly(d.call("DELETE", `/volumes/${created.volume}`)).catch(() => undefined);
+      }
+    };
+
     try {
       await d.call("POST", "/networks/create", {
         Name: network,
@@ -180,7 +339,7 @@ export class SandboxRunner {
       created.containers.push(egress.Id);
       await d.call("POST", "/networks/bridge/connect", { Container: egress.Id });
       await d.call("POST", `/containers/${egress.Id}/start`);
-      await this.waitForListening(egress.Id);
+      await waitForListening(d, egress.Id);
 
       const sandbox = await d.call<{ Id: string }>("POST", `/containers/create?name=${name}`, {
         Image: image,
@@ -190,8 +349,6 @@ export class SandboxRunner {
         User: "10001:10001",
         WorkingDir: "/workspace",
         Labels: labels,
-        AttachStdout: false,
-        AttachStderr: false,
         HostConfig: {
           ...hardening,
           NetworkMode: network,
@@ -203,105 +360,41 @@ export class SandboxRunner {
           Tmpfs: {
             "/tmp": `rw,nosuid,nodev,size=${SANDBOX_DEFAULTS.tmpMb}m`,
             "/home/sandbox": `rw,nosuid,nodev,size=${SANDBOX_DEFAULTS.homeMb}m,uid=10001,gid=10001`,
+            [SECRETS_DIR]: "rw,nosuid,nodev,noexec,size=1m,uid=10001,gid=10001,mode=0700",
           },
           Mounts: [{ Type: "volume", Source: volume, Target: "/workspace" }],
         },
       });
       created.containers.push(sandbox.Id);
       await d.call("POST", `/containers/${sandbox.Id}/start`);
-      if (spec.files && Object.keys(spec.files).length) {
-        await d.call(
-          "PUT",
-          `/containers/${sandbox.Id}/archive?path=/workspace`,
-          writeTar(spec.files),
-          {
-            "content-type": "application/x-tar",
-          },
-        );
-      }
-
-      const exec = await d.call<{ Id: string }>("POST", `/containers/${sandbox.Id}/exec`, {
-        Cmd: spec.command,
-        User: "10001:10001",
-        WorkingDir: "/workspace",
-        AttachStdout: true,
-        AttachStderr: true,
-        Tty: false,
-      });
-      const stream = await d.raw(
-        "POST",
-        `/exec/${exec.Id}/start`,
-        { Detach: false, Tty: false },
-        {},
-        0,
-      );
-      const output = this.collectOutput(stream, outputCap);
-
-      let timedOut = false;
-      const timer = new Promise<"timeout">((r) =>
-        setTimeout(() => r("timeout"), timeoutMs).unref(),
-      );
-      if ((await Promise.race([output.then(() => "done" as const), timer])) === "timeout") {
-        timedOut = true;
-        // Kill everything: the container is this run's alone.
-        await d.quietly(d.call("POST", `/containers/${sandbox.Id}/kill?signal=SIGKILL`));
-      }
-      const out = await output;
-      const info = await d.call<{ ExitCode: number | null; Running: boolean }>(
-        "GET",
-        `/exec/${exec.Id}/json`,
-      );
-      const state = await d.call<{ State: { OOMKilled: boolean; Running: boolean } }>(
-        "GET",
-        `/containers/${sandbox.Id}/json`,
-      );
-      const files = new Map<string, Buffer>();
-      if (!timedOut && state.State.Running) {
-        for (const path of spec.collect ?? []) {
-          for (const [name, data] of await this.readFiles(sandbox.Id, path)) files.set(name, data);
-        }
-      }
-      return {
-        exitCode: timedOut ? null : info.ExitCode,
-        timedOut,
-        oomKilled: state.State.OOMKilled || info.ExitCode === 137,
-        stdout: out.stdout,
-        stderr: out.stderr,
-        truncated: out.truncated,
-        durationMs: Date.now() - started,
-        egress: await this.egressEvents(egress.Id),
-        files,
-      };
-    } finally {
-      for (const id of created.containers.reverse()) {
-        await d.quietly(d.call("DELETE", `/containers/${id}?force=1&v=0`)).catch(() => undefined);
-      }
-      if (created.network)
-        await d.quietly(d.call("DELETE", `/networks/${created.network}`)).catch(() => undefined);
-      if (created.volume) {
-        await d.quietly(d.call("DELETE", `/volumes/${created.volume}`)).catch(() => undefined);
-      }
+      const session = new SandboxSession(d, sandbox.Id, egress.Id, cleanup);
+      await session.writeFiles(spec.files ?? {});
+      return session;
+    } catch (err) {
+      await cleanup();
+      throw err;
     }
   }
 
-  /** Reads a file or directory under /workspace from a running sandbox container. */
-  private async readFiles(containerId: string, path: string): Promise<Map<string, Buffer>> {
-    const rel = safeRelative(path);
-    const res = await this.docker.raw(
-      "GET",
-      `/containers/${containerId}/archive?path=${encodeURIComponent(`/workspace/${rel}`)}`,
-    );
-    const chunks: Buffer[] = [];
-    for await (const c of res) chunks.push(c as Buffer);
-    if (res.statusCode === 404) return new Map();
-    if ((res.statusCode ?? 500) >= 400) {
-      throw new DockerError(res.statusCode ?? 500, Buffer.concat(chunks).toString());
+  /** One command in a fresh sandbox, then everything is removed. */
+  async run(spec: SandboxSpec): Promise<SandboxResult> {
+    if (!spec.command.length) throw new Error("command is required");
+    const session = await this.open(spec);
+    try {
+      const r = await session.exec(spec.command, {
+        timeoutMs: spec.timeoutMs,
+        outputBytes: spec.outputBytes,
+      });
+      const files = new Map<string, Buffer>();
+      if (!r.timedOut) {
+        for (const path of spec.collect ?? []) {
+          for (const [n, data] of await session.readFiles(path)) files.set(n, data);
+        }
+      }
+      return { ...r, egress: await session.egress(), files };
+    } finally {
+      await session.close();
     }
-    // Docker names entries after the last path segment ("out.txt" or "dist/a.js").
-    const parent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "";
-    const files = new Map<string, Buffer>();
-    for (const [name, data] of readTar(Buffer.concat(chunks))) files.set(parent + name, data);
-    return files;
   }
 
   /** Removes sandbox containers, networks and volumes left by crashed processes. */
@@ -338,64 +431,44 @@ export class SandboxRunner {
     }
     return removed;
   }
+}
 
-  private async logs(id: string): Promise<string> {
-    const res = await this.docker.raw("GET", `/containers/${id}/logs?stdout=1&stderr=1`);
-    const parts: Buffer[] = [];
-    const demux = new LogDemuxer((_s, data) => parts.push(data));
-    for await (const c of res) demux.push(c as Buffer);
-    return Buffer.concat(parts).toString("utf8");
+async function logsOf(docker: DockerClient, id: string): Promise<string> {
+  const res = await docker.raw("GET", `/containers/${id}/logs?stdout=1&stderr=1`);
+  const parts: Buffer[] = [];
+  const demux = new LogDemuxer((_s, data) => parts.push(data));
+  for await (const c of res) demux.push(c as Buffer);
+  return Buffer.concat(parts).toString("utf8");
+}
+
+async function waitForListening(docker: DockerClient, id: string): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if ((await logsOf(docker, id)).includes('"event":"listening"')) return;
+    await new Promise((r) => setTimeout(r, 50));
   }
+  throw new Error("the egress proxy did not start");
+}
 
-  private async waitForListening(id: string): Promise<void> {
-    for (let i = 0; i < 100; i++) {
-      if ((await this.logs(id)).includes('"event":"listening"')) return;
-      await new Promise((r) => setTimeout(r, 50));
+/** Reads a command's multiplexed output, keeping at most `cap` bytes per stream. */
+async function collectOutput(res: AsyncIterable<unknown>, cap: number) {
+  const kept = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
+  const size = { stdout: 0, stderr: 0 };
+  let truncated = false;
+  const demux = new LogDemuxer((stream, data) => {
+    const room = cap - size[stream];
+    if (room <= 0) {
+      truncated = true;
+      return;
     }
-    throw new Error("the egress proxy did not start");
-  }
-
-  private async egressEvents(id: string): Promise<EgressEvent[]> {
-    const events: EgressEvent[] = [];
-    for (const line of (await this.logs(id)).split("\n")) {
-      try {
-        const e = JSON.parse(line) as EgressEvent & { event?: string };
-        if (!e.event && e.host)
-          events.push({
-            method: e.method,
-            host: e.host,
-            port: e.port,
-            allowed: e.allowed,
-            reason: e.reason,
-          });
-      } catch {
-        /* not a log line */
-      }
-    }
-    return events;
-  }
-
-  /** Reads a command's multiplexed output, keeping at most `cap` bytes per stream. */
-  private async collectOutput(res: AsyncIterable<unknown>, cap: number) {
-    const kept = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
-    const size = { stdout: 0, stderr: 0 };
-    let truncated = false;
-    const demux = new LogDemuxer((stream, data) => {
-      const room = cap - size[stream];
-      if (room <= 0) {
-        truncated = true;
-        return;
-      }
-      if (data.length > room) truncated = true;
-      const slice = data.subarray(0, room);
-      kept[stream].push(slice);
-      size[stream] += slice.length;
-    });
-    for await (const c of res) demux.push(c as Buffer);
-    return {
-      stdout: Buffer.concat(kept.stdout).toString("utf8"),
-      stderr: Buffer.concat(kept.stderr).toString("utf8"),
-      truncated,
-    };
-  }
+    if (data.length > room) truncated = true;
+    const slice = data.subarray(0, room);
+    kept[stream].push(slice);
+    size[stream] += slice.length;
+  });
+  for await (const c of res) demux.push(c as Buffer);
+  return {
+    stdout: Buffer.concat(kept.stdout).toString("utf8"),
+    stderr: Buffer.concat(kept.stderr).toString("utf8"),
+    truncated,
+  };
 }

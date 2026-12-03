@@ -6,6 +6,7 @@ import { AppModule } from "./app.module.js";
 import { ArchitectureActivitiesService } from "./architecture/architecture.activities.js";
 import { ARCHITECTURE_TASK_QUEUE } from "./architecture/runner.js";
 import { loadConfig } from "./config.js";
+import { ExecutionActivitiesService } from "./execution/execution.activities.js";
 import { PlanningActivitiesService } from "./planning/planning.activities.js";
 import { buildDeps } from "./deps.js";
 import { createArchitectureWorker } from "./workflows/worker-factory.js";
@@ -28,6 +29,7 @@ async function main(): Promise<void> {
       namespace: process.env.TEMPORAL_NAMESPACE ?? "default",
       activities: app.get(ArchitectureActivitiesService),
       planning: app.get(PlanningActivitiesService),
+      execution: app.get(ExecutionActivitiesService),
       identity: `aiem-api-worker@${hostname()}:${process.pid}`,
     });
     console.log(`api worker polling '${ARCHITECTURE_TASK_QUEUE}'`);

@@ -12,6 +12,9 @@ import { STORAGE, type Storage } from "./storage/storage.js";
 import { GITHUB_APP, UnconfiguredGitHubApp, type GitHubApp } from "./github/app-client.js";
 import { GITHUB_TOKENS, GitHubTokens } from "./github/github-tokens.js";
 
+import { EXECUTION_CONFIG, SANDBOX_RUNNER, type ExecutionConfig } from "./execution/config.js";
+import { SandboxRunner } from "./sandbox/runner.js";
+
 /** Webhook secret configured on the GitHub App (null: webhooks are refused). */
 export const GITHUB_WEBHOOK_SECRET = Symbol("GITHUB_WEBHOOK_SECRET");
 
@@ -37,6 +40,9 @@ export interface CoreDeps {
   /** Signs git-proxy tokens and install state; API and worker must share the secret. */
   githubTokens?: GitHubTokens;
   githubWebhookSecret?: string;
+  /** Sandbox runner (local Docker). Checked when a run starts, not at boot. */
+  sandbox?: SandboxRunner;
+  execution?: ExecutionConfig;
 }
 
 const notConfigured = () => Promise.reject(new Error("object storage is not configured"));
@@ -70,6 +76,16 @@ export class CoreModule {
           useValue: deps.githubTokens ?? new GitHubTokens(randomBytes(32).toString("hex")),
         },
         { provide: GITHUB_WEBHOOK_SECRET, useValue: deps.githubWebhookSecret ?? null },
+        { provide: SANDBOX_RUNNER, useValue: deps.sandbox ?? new SandboxRunner() },
+        {
+          provide: EXECUTION_CONFIG,
+          useValue: deps.execution ?? {
+            sandboxApiUrl: "http://host.docker.internal:3001/api/v1",
+            allowHosts: ["registry.npmjs.org"],
+            maxTurns: 60,
+            timeouts: { prepareMs: 300_000, agentMs: 1_800_000, testMs: 900_000, pushMs: 300_000 },
+          },
+        },
         {
           provide: GATEWAY_SLEEP,
           useValue: deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))),
@@ -87,6 +103,8 @@ export class CoreModule {
         GITHUB_APP,
         GITHUB_TOKENS,
         GITHUB_WEBHOOK_SECRET,
+        SANDBOX_RUNNER,
+        EXECUTION_CONFIG,
       ],
     };
   }

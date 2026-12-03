@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ModelsModule } from "../models/models.module.js";
+import { AnthropicGatewayController } from "./anthropic.controller.js";
 import { GatewayController } from "./gateway.controller.js";
 import { GatewayService } from "./gateway.service.js";
 
@@ -9,7 +10,7 @@ import { GatewayService } from "./gateway.service.js";
  */
 @Module({
   imports: [ModelsModule],
-  controllers: [GatewayController],
+  controllers: [GatewayController, AnthropicGatewayController],
   providers: [GatewayService],
   exports: [GatewayService],
 })

@@ -14,6 +14,7 @@ import { DB, type Db } from "../db/client.js";
 import type { BudgetLimits } from "../gateway/budget.js";
 import { BUDGET_LIMITS } from "../gateway/gateway.service.js";
 import { ProjectsService } from "../projects/projects.service.js";
+import { ticketRuns } from "../execution/execution.schema.js";
 import { criticalPath, cycleIfAdded, type Graph } from "./dag.js";
 import {
   epics,
@@ -179,6 +180,23 @@ export class PlanningService {
             ),
           )
       : [];
+    const runs = ts.length
+      ? await this.db
+          .select({
+            id: ticketRuns.id,
+            ticketId: ticketRuns.ticketId,
+            status: ticketRuns.status,
+            prUrl: ticketRuns.prUrl,
+          })
+          .from(ticketRuns)
+          .where(
+            inArray(
+              ticketRuns.ticketId,
+              ts.map((t) => t.id),
+            ),
+          )
+          .orderBy(desc(ticketRuns.createdAt))
+      : [];
     const keyOf = new Map(ts.map((t) => [t.id, t.key]));
     const epicKey = new Map(es.map((e) => [e.id, e.key]));
     const milestoneKey = new Map(ms.map((m) => [m.id, m.key]));
@@ -192,6 +210,7 @@ export class PlanningService {
         epicKey: epicKey.get(t.epicId),
         parentKey: t.parentId ? keyOf.get(t.parentId) : null,
         dependsOn: deps.filter((d) => d.ticketId === t.id).map((d) => keyOf.get(d.dependsOnId)!),
+        latestRun: runs.find((r) => r.ticketId === t.id) ?? null,
       })),
     };
   }

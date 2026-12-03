@@ -219,6 +219,7 @@ export interface PlanTicket {
   status: string;
   onCriticalPath: boolean;
   architectureVersionId: string;
+  latestRun: { id: string; status: string; prUrl: string | null } | null;
 }
 export interface Plan extends PlanSummary {
   projectId: string;
@@ -252,4 +253,35 @@ export interface RepositoryLink {
   private: boolean;
   githubRepoId: number;
   createdAt: string;
+}
+export interface TicketRun {
+  id: string;
+  attempt: number;
+  status:
+    | "queued"
+    | "preparing"
+    | "implementing"
+    | "verifying"
+    | "pushing"
+    | "pr_opened"
+    | "failed"
+    | "timed_out";
+  mode: "agent" | "scripted";
+  model: string;
+  branch: string;
+  testCommand: string | null;
+  testExitCode: number | null;
+  testOutput: string | null;
+  changedFiles: string[] | null;
+  agentSummary: string | null;
+  log: string | null;
+  prNumber: number | null;
+  prUrl: string | null;
+  error: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  costUsd: number;
+  modelCalls: number;
+  ticket: { key: string; title: string; planId: string };
 }

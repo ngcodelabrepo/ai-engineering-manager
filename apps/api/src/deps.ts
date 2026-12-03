@@ -9,6 +9,7 @@ import { AnthropicProvider } from "./gateway/anthropic.provider.js";
 import { limitsFromEnv } from "./gateway/budget.js";
 import { FakeProvider, type ModelProvider } from "./gateway/provider.js";
 import { RunTokens } from "./gateway/run-token.js";
+import { executionConfigFromEnv } from "./execution/config.js";
 import { GitHubAppClient } from "./github/app-client.js";
 import { GitHubTokens } from "./github/github-tokens.js";
 import { JwtVerifier } from "./identity/jwt.js";
@@ -90,6 +91,7 @@ export async function buildDeps(config: ApiConfig): Promise<{ deps: CoreDeps; po
       githubApp: githubAppFromEnv(),
       githubTokens: githubTokensFromEnv(),
       githubWebhookSecret: process.env.GITHUB_WEBHOOK_SECRET || undefined,
+      execution: executionConfigFromEnv(config.port),
     },
   };
 }

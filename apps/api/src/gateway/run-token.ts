@@ -9,6 +9,12 @@ export interface RunContext {
   orgId: string;
   runId: string;
   ticketId?: string;
+  /**
+   * Registry models this run may use, in fallback order, decided by the allocation service.
+   * Required for the Anthropic-compatible endpoint: the agent never picks its own model.
+   */
+  models?: string[];
+  effort?: "low" | "medium" | "high" | "max";
 }
 
 const ISSUER = "aiem-gateway";
@@ -25,7 +31,12 @@ export class RunTokens {
   }
 
   mint(ctx: RunContext, ttlSeconds = 2 * 60 * 60): Promise<string> {
-    return new SignJWT({ org: ctx.orgId, ...(ctx.ticketId ? { tkt: ctx.ticketId } : {}) })
+    return new SignJWT({
+      org: ctx.orgId,
+      ...(ctx.ticketId ? { tkt: ctx.ticketId } : {}),
+      ...(ctx.models?.length ? { mdl: ctx.models } : {}),
+      ...(ctx.effort ? { eff: ctx.effort } : {}),
+    })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuer(ISSUER)
       .setSubject(ctx.runId)
@@ -39,10 +50,19 @@ export class RunTokens {
     if (typeof payload.sub !== "string" || typeof payload.org !== "string") {
       throw new Error("malformed run token");
     }
+    const models =
+      Array.isArray(payload.mdl) && payload.mdl.every((m) => typeof m === "string")
+        ? (payload.mdl as string[])
+        : undefined;
+    const effort = ["low", "medium", "high", "max"].includes(payload.eff as string)
+      ? (payload.eff as RunContext["effort"])
+      : undefined;
     return {
       orgId: payload.org,
       runId: payload.sub,
       ticketId: typeof payload.tkt === "string" ? payload.tkt : undefined,
+      ...(models ? { models } : {}),
+      ...(effort ? { effort } : {}),
     };
   }
 }

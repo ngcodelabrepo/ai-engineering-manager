@@ -1,0 +1,37 @@
+/** Nest injection tokens for the execution module's dependencies. */
+export const SANDBOX_RUNNER = Symbol("SANDBOX_RUNNER");
+export const EXECUTION_CONFIG = Symbol("EXECUTION_CONFIG");
+
+export interface ExecutionConfig {
+  /**
+   * This API's base URL as seen from inside a sandbox (through its egress proxy), e.g.
+   * http://host.docker.internal:3001/api/v1. The agent reaches the gateway and the git proxy
+   * there, and nothing else of the platform.
+   */
+  sandboxApiUrl: string;
+  /** Hosts a run may reach besides the API (package registries). */
+  allowHosts: string[];
+  /** Agent turns per run (each turn is one model call). */
+  maxTurns: number;
+  timeouts: { prepareMs: number; agentMs: number; testMs: number; pushMs: number };
+}
+
+export function executionConfigFromEnv(
+  port: number,
+  env: NodeJS.ProcessEnv = process.env,
+): ExecutionConfig {
+  return {
+    sandboxApiUrl: env.AIEM_SANDBOX_API_URL ?? `http://host.docker.internal:${port}/api/v1`,
+    allowHosts: (env.AIEM_SANDBOX_ALLOW_HOSTS ?? "registry.npmjs.org")
+      .split(",")
+      .map((h) => h.trim())
+      .filter(Boolean),
+    maxTurns: Number(env.AIEM_AGENT_MAX_TURNS ?? 60),
+    timeouts: {
+      prepareMs: 5 * 60_000,
+      agentMs: Number(env.AIEM_AGENT_TIMEOUT_MIN ?? 30) * 60_000,
+      testMs: 15 * 60_000,
+      pushMs: 5 * 60_000,
+    },
+  };
+}
