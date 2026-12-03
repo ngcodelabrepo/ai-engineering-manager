@@ -26,3 +26,12 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 3
+
+  # Sandbox base images (infra/sandbox/*.Dockerfile).
+  - package-ecosystem: docker
+    directory: /infra/sandbox
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
