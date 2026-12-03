@@ -15,7 +15,8 @@
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
     "infra:reset": "docker compose down -v",
-    "infra:logs": "docker compose logs -f"
+    "infra:logs": "docker compose logs -f",
+    "sandbox:images": "docker build -t aiem/sandbox-typescript:1 -f infra/sandbox/typescript.Dockerfile infra/sandbox && docker build -t aiem/sandbox-egress:1 -f infra/sandbox/egress.Dockerfile infra/sandbox"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

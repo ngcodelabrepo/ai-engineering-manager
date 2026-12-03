@@ -77,6 +77,30 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  sandbox:
+    name: Sandbox runner (real Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build sandbox images
+        run: pnpm sandbox:images
+      - name: Sandbox acceptance tests (egress, secrets, timeout, limits)
+        run: pnpm --filter @aiem/api test:sandbox
+        env:
+          AIEM_REQUIRE_DOCKER: "1"
+      - name: Leftover sandbox resources on failure
+        if: failure()
+        run: |
+          docker ps -a --filter label=dev.aiem.sandbox=1
+          docker network ls --filter label=dev.aiem.sandbox=1
+
   api-migrations:
     name: API migrations (real Postgres)
     runs-on: ubuntu-latest
