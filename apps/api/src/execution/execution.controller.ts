@@ -38,4 +38,16 @@ export class ExecutionController {
   get(@Param("orgId") orgId: string, @Param("runId") runId: string) {
     return this.execution.get(orgId, runId);
   }
+
+  /** A person takes over a ticket the fix loop escalated. */
+  @Post("tickets/:ticketId/unblock")
+  @RequirePermission("project:write")
+  @HttpCode(200)
+  unblock(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("ticketId") ticketId: string,
+  ) {
+    return this.execution.unblock(orgId, ticketId, user.id);
+  }
 }

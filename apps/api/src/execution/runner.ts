@@ -2,6 +2,7 @@ import { Logger } from "@nestjs/common";
 import type { Client } from "@temporalio/client";
 import { ARCHITECTURE_TASK_QUEUE } from "../architecture/runner.js";
 import type { ExecutionActivitiesService } from "./execution.activities.js";
+import { ticketRunProcess } from "./process.js";
 import type { TicketRunInput } from "./types.js";
 
 export const TICKET_RUNNER = Symbol("TICKET_RUNNER");
@@ -27,7 +28,7 @@ export class TemporalTicketRunner implements TicketRunner {
   }
 }
 
-/** Tests and local trials: same steps in this process. */
+/** Tests and local trials: the same process (implement, fix loop, escalation) in this process. */
 export class InProcessTicketRunner implements TicketRunner {
   readonly durable = false;
   private readonly log = new Logger("InProcessTicketRunner");
@@ -36,7 +37,16 @@ export class InProcessTicketRunner implements TicketRunner {
   constructor(private readonly activities: ExecutionActivitiesService) {}
 
   async start(input: TicketRunInput): Promise<string> {
-    this.last = this.activities.executeRun(input).catch((err: unknown) => {
+    const a = this.activities;
+    this.last = ticketRunProcess(
+      {
+        executeRun: (i) => a.executeRun(i),
+        nextStep: (i) => a.nextStep(i),
+        fixCycle: (x) => a.fixCycle(x),
+        escalate: (x) => a.escalate(x),
+      },
+      input,
+    ).catch((err: unknown) => {
       this.log.error(`ticket run ${input.runId} crashed: ${String(err)}`);
     });
     return `in-process-${input.runId}`;

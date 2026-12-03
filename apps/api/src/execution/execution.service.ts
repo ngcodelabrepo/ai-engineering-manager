@@ -16,7 +16,7 @@ import { GitHubService } from "../github/github.service.js";
 import { plans, tickets } from "../planning/planning.schema.js";
 import type { SandboxRunner } from "../sandbox/runner.js";
 import { SANDBOX_RUNNER } from "./config.js";
-import { ACTIVE_RUN_STATUSES, ticketRuns } from "./execution.schema.js";
+import { ACTIVE_RUN_STATUSES, fixCycles, ticketRuns } from "./execution.schema.js";
 import { TICKET_RUNNER, type TicketRunner } from "./runner.js";
 import { branchFor } from "./steps.js";
 
@@ -213,11 +213,39 @@ export class ExecutionService {
       .select({ key: tickets.key, title: tickets.title, planId: tickets.planId })
       .from(tickets)
       .where(eq(tickets.id, run.ticketId));
+    const cycles = await this.db
+      .select()
+      .from(fixCycles)
+      .where(eq(fixCycles.ticketRunId, run.id))
+      .orderBy(fixCycles.cycle);
     return {
       ...run,
       ticket,
+      fixCycles: cycles,
       costUsd: Number(cost?.usd ?? 0),
       modelCalls: Number(cost?.calls ?? 0),
     };
+  }
+
+  /** A person takes over a blocked ticket: back to ready, so it can run again. */
+  async unblock(orgId: string, ticketId: string, userId: string) {
+    const { ticket } = await this.ticket(orgId, ticketId);
+    if (ticket.status !== "blocked") {
+      throw new ConflictException({
+        code: "not_blocked",
+        message: `This ticket is ${ticket.status.replace("_", " ")}.`,
+      });
+    }
+    await this.db.transaction(async (tx) => {
+      await tx.update(tickets).set({ status: "ready" }).where(eq(tickets.id, ticketId));
+      await this.audit.append(tx, {
+        orgId,
+        actor: { type: "user", id: userId },
+        action: "ticket.unblocked",
+        subject: { type: "ticket", id: ticketId },
+        payload: { key: ticket.key },
+      });
+    });
+    return { id: ticketId, status: "ready" };
   }
 }

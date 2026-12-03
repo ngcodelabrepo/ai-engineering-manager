@@ -91,7 +91,10 @@ describe("merge policy", () => {
       blockingSeverities: ["blocker", "minor"],
       ciChecks: "advisory",
       ignoredChecks: ["flaky"],
+      maxFixCycles: 3,
     });
+    expect(normalisePolicy({ maxFixCycles: 99 }).maxFixCycles).toBe(10);
+    expect(normalisePolicy({ maxFixCycles: -1 }).maxFixCycles).toBe(0);
     const ci = ciGates(
       [
         { name: "flaky", status: "completed", conclusion: "failure", detailsUrl: null, app: null },

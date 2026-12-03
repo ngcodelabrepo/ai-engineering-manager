@@ -85,3 +85,22 @@ export function prBody(a: {
     "Opened by the AI Engineering Manager. A reviewer agent and a person review it before the platform merges.",
   ].join("\n");
 }
+
+/** What the agent must address in a fix cycle (written into the task file). */
+export interface FixTask {
+  cycle: number;
+  /** Unresolved blocking review comments of the latest round. */
+  comments: {
+    severity: string;
+    category: string;
+    path: string;
+    line: number;
+    body: string;
+    suggestion: string;
+  }[];
+  /** Failed critical CI checks. */
+  failedChecks: { name: string; summary: string; detailsUrl: string | null }[];
+  reviewSummary: string | null;
+  /** Why the previous fix cycle failed, if it did. */
+  previousFailure: string | null;
+}

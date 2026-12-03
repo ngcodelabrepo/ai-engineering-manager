@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { index, integer, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { organizations, users } from "../db/schema.js";
 import { uuidv7 } from "../db/uuid.js";
 import { tickets } from "../planning/planning.schema.js";
@@ -60,6 +70,9 @@ export const ticketRuns = executionSchema.table(
     prNumber: integer("pr_number"),
     prUrl: text("pr_url"),
     error: text("error"),
+    /** Set when the fix loop gave up: why, and what is still open, for a person to act on. */
+    escalation: text("escalation"),
+    escalatedAt: timestamp("escalated_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp("started_at", { withTimezone: true }),
@@ -74,4 +87,37 @@ export const ticketRuns = executionSchema.table(
   ],
 );
 
+/** Why a fix cycle ran. */
+export const fixTriggerEnum = executionSchema.enum("fix_trigger", ["review", "ci"]);
+export const fixStatusEnum = executionSchema.enum("fix_status", ["running", "pushed", "failed"]);
+
+/**
+ * One round of the fix loop (spec 10.4): the agent addresses the latest findings on the same
+ * branch, the platform re-runs the tests, pushes, and a new review round follows.
+ */
+export const fixCycles = executionSchema.table(
+  "fix_cycles",
+  {
+    id: uuid("id").primaryKey().$defaultFn(uuidv7),
+    ticketRunId: uuid("ticket_run_id")
+      .notNull()
+      .references(() => ticketRuns.id),
+    cycle: smallint("cycle").notNull(),
+    trigger: fixTriggerEnum("trigger").notNull(),
+    status: fixStatusEnum("status").notNull().default("running"),
+    /** The findings the agent was asked to address. */
+    addressing: jsonb("addressing").$type<Record<string, unknown>>().notNull(),
+    reviewId: uuid("review_id"),
+    headShaBefore: text("head_sha_before"),
+    headShaAfter: text("head_sha_after"),
+    testExitCode: integer("test_exit_code"),
+    agentSummary: text("agent_summary"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("fix_cycles_run_cycle_idx").on(t.ticketRunId, t.cycle)],
+);
+
 export type TicketRunRow = typeof ticketRuns.$inferSelect;
+export type FixCycleRow = typeof fixCycles.$inferSelect;

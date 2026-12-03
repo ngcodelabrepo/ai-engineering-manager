@@ -50,7 +50,9 @@ export default async function TicketRunPage({
   const canWrite = ["owner", "admin"].includes(role);
   const canWaive = ["owner", "approver"].includes(role);
   const reviewing = reviews.some((r) => r.status === "running");
-  const finished = ["pr_opened", "failed", "timed_out"].includes(run.status) && !reviewing;
+  const fixing = run.fixCycles.some((c) => c.status === "running");
+  const finished =
+    ["pr_opened", "failed", "timed_out"].includes(run.status) && !reviewing && !fixing;
 
   return (
     <>
@@ -99,6 +101,37 @@ export default async function TicketRunPage({
           </p>
         )}
       </section>
+
+      {run.escalation && (
+        <section className="card" aria-label="Escalation">
+          <h2>Needs a person</h2>
+          <pre className="adr" data-testid="escalation">
+            {run.escalation}
+          </pre>
+        </section>
+      )}
+
+      {run.fixCycles.length > 0 && (
+        <section className="card" aria-label="Fix cycles">
+          <h2>Fix cycles</h2>
+          <ol>
+            {run.fixCycles.map((c) => (
+              <li key={c.id}>
+                Fixing{" "}
+                {c.trigger === "ci"
+                  ? "CI failures"
+                  : `${c.addressing.comments.length} review finding(s)`}
+                : <span className="tag">{c.status}</span>{" "}
+                {c.status === "pushed" && c.headShaAfter && (
+                  <code>{c.headShaAfter.slice(0, 7)}</code>
+                )}
+                {c.error && <span className="error"> {c.error}</span>}
+                {c.agentSummary && <p className="empty">{c.agentSummary}</p>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {merge && (
         <section className="card" aria-label="Merge readiness">

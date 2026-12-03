@@ -3,6 +3,7 @@ import { api, handlePageError, type Me, type Plan, type PlanTicket } from "../..
 import { RefreshWhileGenerating } from "../../../../refresh";
 import { DependencyEditor } from "./dependencies";
 import { RunTicketButton } from "./run-button";
+import { UnblockButton } from "./unblock-button";
 
 export const dynamic = "force-dynamic";
 
@@ -198,6 +199,14 @@ function TicketRow({
         )}
         {canEdit && t.status === "ready" && (
           <RunTicketButton orgId={orgId} planId={planId} ticketId={t.id} ticketKey={t.key} />
+        )}
+        {canEdit && t.status === "blocked" && (
+          <UnblockButton
+            orgId={orgId}
+            ticketId={t.id}
+            ticketKey={t.key}
+            returnTo={`/orgs/${orgId}/plans/${planId}`}
+          />
         )}
       </td>
     </tr>

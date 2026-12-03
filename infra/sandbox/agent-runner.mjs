@@ -47,15 +47,13 @@ function configureGit(t) {
 function prepare() {
   const t = task();
   configureGit(t);
-  execFileSync(
-    "git",
-    ["clone", "--quiet", "--branch", t.repo.defaultBranch, t.repo.remoteUrl, REPO],
-    {
-      cwd: "/workspace",
-      stdio: ["ignore", "inherit", "inherit"],
-    },
-  );
-  git(["checkout", "-q", "-b", t.branch]);
+  // A fix cycle continues the run's own branch; the first run starts from the default branch.
+  const start = t.existingBranch ? t.branch : t.repo.defaultBranch;
+  execFileSync("git", ["clone", "--quiet", "--branch", start, t.repo.remoteUrl, REPO], {
+    cwd: "/workspace",
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  if (!t.existingBranch) git(["checkout", "-q", "-b", t.branch]);
   result({ status: "prepared", base: git(["rev-parse", "HEAD"]) });
 }
 
@@ -67,6 +65,29 @@ function prompt(t) {
 
 ${k.description}
 ${k.businessContext ? `\nWhy: ${k.businessContext}\n` : ""}${k.technicalContext ? `\nTechnical context: ${k.technicalContext}\n` : ""}${list("Acceptance criteria", k.acceptanceCriteria)}${list("Testing requirements", k.testingRequirements)}${list("Deliverables", k.deliverables)}`;
+}
+
+/** The prompt for a fix cycle: the exact findings to address, on the existing branch. */
+function fixPrompt(t) {
+  const f = t.fix;
+  const where = (c) => (c.path ? ` (${c.path}${c.line ? `:${c.line}` : ""})` : "");
+  const comments = f.comments
+    .map(
+      (c, i) =>
+        `${i + 1}. [${c.severity}, ${c.category}]${where(c)} ${c.body}${c.suggestion ? `\n   Suggested: ${c.suggestion}` : ""}`,
+    )
+    .join("\n");
+  const checks = f.failedChecks
+    .map((c) => `- ${c.name}: ${c.summary}${c.detailsUrl ? ` (${c.detailsUrl})` : ""}`)
+    .join("\n");
+  return `Fix cycle ${f.cycle} for ticket ${t.ticket.key}: ${t.ticket.title}
+
+Your earlier change is already on this branch and was reviewed. Address every finding below with
+the smallest change that resolves it, keep the acceptance criteria met, and run the tests.
+${f.reviewSummary ? `\nReviewer's summary: ${f.reviewSummary}\n` : ""}${comments ? `\nReview findings to fix:\n${comments}\n` : ""}${checks ? `\nFailing CI checks:\n${checks}\n` : ""}${f.previousFailure ? `\nThe previous fix attempt failed: ${f.previousFailure}\n` : ""}
+The original ticket, for reference:
+
+${prompt(t)}`;
 }
 
 const RULES = `You are a software engineer in an AI engineering organisation, working in a sandbox.
@@ -92,13 +113,18 @@ async function implement() {
 
   if (t.mode === "scripted") {
     // Free pipeline check (model calls off): a small, real, reviewable change.
-    appendFileSync(join(REPO, "AIEM_RUNS.md"), `- ${t.ticket.key}: ${t.ticket.title}\n`);
-    summary = `Scripted run: recorded ${t.ticket.key} in AIEM_RUNS.md (model calls are off).`;
+    const line = t.fix
+      ? `  - fix cycle ${t.fix.cycle}: ${t.fix.comments.length} finding(s)`
+      : `- ${t.ticket.key}: ${t.ticket.title}`;
+    appendFileSync(join(REPO, "AIEM_RUNS.md"), `${line}\n`);
+    summary = t.fix
+      ? `Scripted fix cycle ${t.fix.cycle} (model calls are off).`
+      : `Scripted run: recorded ${t.ticket.key} in AIEM_RUNS.md (model calls are off).`;
   } else {
     const { query } = await import("/opt/aiem/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs");
     mkdirSync("/home/sandbox/.claude", { recursive: true });
     const stream = query({
-      prompt: prompt(t),
+      prompt: t.fix ? fixPrompt(t) : prompt(t),
       options: {
         cwd: REPO,
         model: t.model,
@@ -152,13 +178,17 @@ async function implement() {
   git(["add", "-A"]);
   const staged = git(["diff", "--cached", "--name-only"]).split("\n").filter(Boolean);
   if (staged.length) {
-    const message = `${t.ticket.key}: ${t.ticket.title}\n\n${summary.slice(0, 4000)}\n\nTicket: ${t.ticket.key}\nRun: ${t.runId}`;
+    const title = t.fix
+      ? `${t.ticket.key}: address review (fix cycle ${t.fix.cycle})`
+      : `${t.ticket.key}: ${t.ticket.title}`;
+    const message = `${title}\n\n${summary.slice(0, 4000)}\n\nTicket: ${t.ticket.key}\nRun: ${t.runId}`;
     git(["commit", "-q", "-m", message]);
   }
-  const base = t.repo.defaultBranch;
-  const commits = Number(git(["rev-list", "--count", `origin/${base}..HEAD`]) || "0");
+  // New commits: since the default branch for a first run, since the branch tip for a fix cycle.
+  const base = t.existingBranch ? `origin/${t.branch}` : `origin/${t.repo.defaultBranch}`;
+  const commits = Number(git(["rev-list", "--count", `${base}..HEAD`]) || "0");
   const changed = commits
-    ? git(["diff", "--name-only", `origin/${base}...HEAD`])
+    ? git(["diff", "--name-only", `${base}...HEAD`])
         .split("\n")
         .filter(Boolean)
     : [];
