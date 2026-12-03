@@ -1,5 +1,6 @@
 import { Client, Connection } from "@temporalio/client";
 import { createLocalJWKSet, type JSONWebKeySet } from "jose";
+import { readFileSync } from "node:fs";
 import type pg from "pg";
 import type { ApiConfig } from "./config.js";
 import type { CoreDeps } from "./core.module.js";
@@ -8,6 +9,8 @@ import { AnthropicProvider } from "./gateway/anthropic.provider.js";
 import { limitsFromEnv } from "./gateway/budget.js";
 import { FakeProvider, type ModelProvider } from "./gateway/provider.js";
 import { RunTokens } from "./gateway/run-token.js";
+import { GitHubAppClient } from "./github/app-client.js";
+import { GitHubTokens } from "./github/github-tokens.js";
 import { JwtVerifier } from "./identity/jwt.js";
 import { S3Storage, s3ConfigFromEnv } from "./storage/storage.js";
 
@@ -38,6 +41,35 @@ async function temporalClientFromEnv(): Promise<Client | undefined> {
   return new Client({ connection, namespace: process.env.TEMPORAL_NAMESPACE ?? "default" });
 }
 
+/**
+ * GitHub App from GITHUB_APP_ID, GITHUB_APP_SLUG and the private key (a file path in
+ * GITHUB_APP_PRIVATE_KEY_PATH, or the PEM itself in GITHUB_APP_PRIVATE_KEY, e.g. from GitHub
+ * Secrets). This is the only place the key is read. Without them GitHub features are off.
+ */
+function githubAppFromEnv(): GitHubAppClient | undefined {
+  const appId = process.env.GITHUB_APP_ID;
+  const slug = process.env.GITHUB_APP_SLUG;
+  const path = process.env.GITHUB_APP_PRIVATE_KEY_PATH;
+  const pem = process.env.GITHUB_APP_PRIVATE_KEY ?? (path ? readFileSync(path, "utf8") : undefined);
+  if (!appId || !slug || !pem) {
+    console.log("github: OFF (set GITHUB_APP_ID, GITHUB_APP_SLUG and the private key to connect)");
+    return undefined;
+  }
+  console.log(`github: App ${slug} (id ${appId})`);
+  return new GitHubAppClient({ appId, slug, privateKeyPem: pem });
+}
+
+/** Git-proxy tokens must verify in every API and worker process: a shared secret is required. */
+function githubTokensFromEnv(): GitHubTokens | undefined {
+  const secret = process.env.GIT_PROXY_TOKEN_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production")
+      throw new Error("GIT_PROXY_TOKEN_SECRET is required");
+    return undefined; // development: a random per-process secret
+  }
+  return new GitHubTokens(secret);
+}
+
 /** Builds the process-wide dependencies shared by the API (main.ts) and its worker (worker.ts). */
 export async function buildDeps(config: ApiConfig): Promise<{ deps: CoreDeps; pool: pg.Pool }> {
   const pool = createPool(config.databaseUrl);
@@ -55,6 +87,9 @@ export async function buildDeps(config: ApiConfig): Promise<{ deps: CoreDeps; po
         ? new RunTokens(process.env.GATEWAY_TOKEN_SECRET)
         : undefined,
       temporalClient: await temporalClientFromEnv(),
+      githubApp: githubAppFromEnv(),
+      githubTokens: githubTokensFromEnv(),
+      githubWebhookSecret: process.env.GITHUB_WEBHOOK_SECRET || undefined,
     },
   };
 }

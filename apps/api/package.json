@@ -9,13 +9,14 @@
     "dev": "tsc -p tsconfig.build.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
-    "test": "vitest run --exclude '**/*.integration.test.ts'",
+    "test": "vitest run --exclude '**/*.integration.test.ts' --exclude '**/*.live.test.ts'",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/db/migrate.js",
     "audit:verify": "node dist/audit/verify.js",
     "attachments:cleanup": "node dist/projects/cleanup.js",
     "worker": "node dist/worker.js",
-    "test:integration": "vitest run integration"
+    "test:integration": "vitest run integration",
+    "test:github-live": "set -a && . ../../.env && set +a && AIEM_GITHUB_LIVE=1 GITHUB_TEST_REPO=${GITHUB_TEST_REPO:-ngcodelabrepo/aiem-sandbox} vitest run github.live"
   },
   "dependencies": {
     "@aiem/shared": "workspace:*",

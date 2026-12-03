@@ -14,6 +14,8 @@ export const PERMISSIONS = {
   "models:manage": { mfa: false },
   "project:read": { mfa: false },
   "project:write": { mfa: false },
+  /** Install the GitHub App, link repositories, mint git credentials. */
+  "integrations:manage": { mfa: true },
   "decision:approve": { mfa: true },
   "merge:approve": { mfa: true },
   "deploy:production": { mfa: true },
@@ -25,7 +27,14 @@ const ALL = Object.keys(PERMISSIONS) as Permission[];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: ALL,
-  admin: ["org:read", "org:manage_members", "audit:read", "project:read", "project:write"],
+  admin: [
+    "org:read",
+    "org:manage_members",
+    "audit:read",
+    "project:read",
+    "project:write",
+    "integrations:manage",
+  ],
   approver: ["org:read", "project:read", "decision:approve", "merge:approve", "deploy:production"],
   viewer: ["org:read", "project:read"],
 };

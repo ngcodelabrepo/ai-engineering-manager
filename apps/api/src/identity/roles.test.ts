@@ -10,6 +10,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   "models:manage": ["owner"],
   "project:read": ["owner", "admin", "approver", "viewer"],
   "project:write": ["owner", "admin"],
+  "integrations:manage": ["owner", "admin"],
   "decision:approve": ["owner", "approver"],
   "merge:approve": ["owner", "approver"],
   "deploy:production": ["owner", "approver"],
@@ -36,6 +37,7 @@ describe("role matrix", () => {
       "deploy:production",
       "budget:change",
       "org:delete",
+      "integrations:manage",
     ] as const) {
       expect(requiresMfa(p)).toBe(true);
     }

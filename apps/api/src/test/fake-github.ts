@@ -1,0 +1,194 @@
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type {
+  GitHubApp,
+  GitHubInstallation,
+  GitHubRepository,
+  RepoPermissions,
+  RepoToken,
+} from "../github/app-client.js";
+
+export const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.com",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.com",
+  GIT_TERMINAL_PROMPT: "0",
+  GIT_CONFIG_NOSYSTEM: "1",
+  HOME: tmpdir(),
+};
+
+export function git(args: string[], cwd?: string): string {
+  return execFileSync("git", args, { cwd, env: GIT_ENV, encoding: "utf8", stdio: "pipe" });
+}
+
+/**
+ * Stand-in for GitHub: an App with one installation and real git repositories behind
+ * `git http-backend`, which accepts only installation tokens this fake issued for that repo.
+ */
+export class FakeGitHub implements GitHubApp {
+  readonly configured = true;
+  readonly slug = "aiem-test";
+  gitBaseUrl = "";
+  readonly root = mkdtempSync(join(tmpdir(), "aiem-fake-github-"));
+  readonly installations = new Map<number, GitHubInstallation & { repos: GitHubRepository[] }>();
+  /** Every installation token request, to check scoping. */
+  readonly tokenRequests: {
+    installationId: number;
+    repositoryId: number;
+    permissions: RepoPermissions;
+  }[] = [];
+  /** Requests that reached the git server: "METHOD path". */
+  readonly gitRequests: string[] = [];
+  private readonly tokens = new Map<string, { repo: string; write: boolean }>();
+  private server?: Server;
+
+  /** Adds an installation with bare repositories, each with a README on main. */
+  addInstallation(id: number, account: string, repos: { id: number; name: string }[]) {
+    const list: GitHubRepository[] = [];
+    for (const r of repos) {
+      const fullName = `${account}/${r.name}`;
+      const bare = this.barePath(fullName);
+      git(["init", "--bare", "-q", "-b", "main", bare]);
+      const work = mkdtempSync(join(tmpdir(), "aiem-seed-"));
+      git(["init", "-q", "-b", "main", work]);
+      git(["commit", "-q", "--allow-empty", "-m", "Initial commit"], work);
+      git(["push", "-q", bare, "main"], work);
+      rmSync(work, { recursive: true, force: true });
+      list.push({ id: r.id, fullName, defaultBranch: "main", private: true });
+    }
+    this.installations.set(id, {
+      id,
+      accountLogin: account,
+      accountType: "Organization",
+      suspended: false,
+      repos: list,
+    });
+  }
+
+  barePath(fullName: string) {
+    return join(this.root, `${fullName}.git`);
+  }
+
+  /** A ref in the "GitHub" repository, or null. */
+  ref(fullName: string, ref: string): string | null {
+    try {
+      return git(["--git-dir", this.barePath(fullName), "rev-parse", "--verify", "-q", ref]).trim();
+    } catch {
+      return null;
+    }
+  }
+
+  async getInstallation(id: number): Promise<GitHubInstallation> {
+    const i = this.installations.get(id);
+    if (!i) throw new Error("GitHub 404: Not Found");
+    return {
+      id: i.id,
+      accountLogin: i.accountLogin,
+      accountType: i.accountType,
+      suspended: i.suspended,
+    };
+  }
+
+  async listInstallations(): Promise<GitHubInstallation[]> {
+    return [...this.installations.values()].map(({ repos: _repos, ...i }) => i);
+  }
+
+  async deleteBranch(
+    _installationId: number,
+    _repositoryId: number,
+    fullName: string,
+    branch: string,
+  ) {
+    if (!branch.startsWith("ai/")) throw new Error("only ai/ branches can be deleted");
+    git(["--git-dir", this.barePath(fullName), "update-ref", "-d", `refs/heads/${branch}`]);
+  }
+
+  async listInstallationRepositories(id: number): Promise<GitHubRepository[]> {
+    return this.installations.get(id)?.repos ?? [];
+  }
+
+  async repoToken(
+    installationId: number,
+    repositoryId: number,
+    permissions: RepoPermissions,
+  ): Promise<RepoToken> {
+    this.tokenRequests.push({ installationId, repositoryId, permissions });
+    const repo = this.installations.get(installationId)?.repos.find((r) => r.id === repositoryId);
+    if (!repo) throw new Error("GitHub 422: repository not in installation");
+    const token = `ghs_fake_${this.tokenRequests.length}_${Math.random().toString(36).slice(2)}`;
+    this.tokens.set(token, { repo: repo.fullName, write: permissions.contents === "write" });
+    return { token, expiresAt: new Date(Date.now() + 60 * 60 * 1000) };
+  }
+
+  /** Starts the git HTTP server (git http-backend) and sets gitBaseUrl. */
+  async start(): Promise<void> {
+    this.server = createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      this.gitRequests.push(`${req.method} ${url.pathname}`);
+      const auth = Buffer.from((req.headers.authorization ?? "").replace(/^Basic /, ""), "base64")
+        .toString("utf8")
+        .split(":");
+      const grant = this.tokens.get(auth[1] ?? "");
+      const repo = /^\/(.+?)\.git\//.exec(url.pathname)?.[1];
+      const isPush =
+        url.pathname.endsWith("/git-receive-pack") ||
+        url.searchParams.get("service") === "git-receive-pack";
+      if (
+        auth[0] !== "x-access-token" ||
+        !grant ||
+        grant.repo !== repo ||
+        (isPush && !grant.write)
+      ) {
+        res.writeHead(401, { "WWW-Authenticate": 'Basic realm="fake github"' }).end();
+        return;
+      }
+      const cgi = spawn("git", ["http-backend"], {
+        env: {
+          ...GIT_ENV,
+          GIT_PROJECT_ROOT: this.root,
+          GIT_HTTP_EXPORT_ALL: "1",
+          PATH_INFO: url.pathname,
+          QUERY_STRING: url.search.slice(1),
+          REQUEST_METHOD: req.method ?? "GET",
+          CONTENT_TYPE: req.headers["content-type"] ?? "",
+          REMOTE_USER: "x-access-token",
+          REMOTE_ADDR: "127.0.0.1",
+          HTTP_CONTENT_ENCODING: String(req.headers["content-encoding"] ?? ""),
+          GIT_PROTOCOL: String(req.headers["git-protocol"] ?? ""),
+        },
+      });
+      req.pipe(cgi.stdin);
+      const out: Buffer[] = [];
+      cgi.stdout.on("data", (c: Buffer) => out.push(c));
+      cgi.on("close", () => {
+        const all = Buffer.concat(out);
+        const split = all.indexOf("\r\n\r\n");
+        const head = all.subarray(0, split).toString("latin1");
+        let status = 200;
+        const headers: Record<string, string> = {};
+        for (const line of head.split("\r\n")) {
+          const i = line.indexOf(":");
+          const k = line.slice(0, i).trim();
+          const v = line.slice(i + 1).trim();
+          if (k.toLowerCase() === "status") status = parseInt(v, 10);
+          else if (k) headers[k] = v;
+        }
+        res.writeHead(status, headers).end(all.subarray(split + 4));
+      });
+    });
+    await new Promise<void>((r) => this.server!.listen(0, "127.0.0.1", r));
+    const { port } = this.server.address() as AddressInfo;
+    this.gitBaseUrl = `http://127.0.0.1:${port}`;
+  }
+
+  async stop(): Promise<void> {
+    await new Promise<void>((r) => (this.server ? this.server.close(() => r()) : r()));
+    rmSync(this.root, { recursive: true, force: true });
+  }
+}

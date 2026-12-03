@@ -9,6 +9,11 @@ import { FakeProvider, type ModelProvider } from "./gateway/provider.js";
 import { RUN_TOKENS, RunTokens } from "./gateway/run-token.js";
 import type { Client } from "@temporalio/client";
 import { STORAGE, type Storage } from "./storage/storage.js";
+import { GITHUB_APP, UnconfiguredGitHubApp, type GitHubApp } from "./github/app-client.js";
+import { GITHUB_TOKENS, GitHubTokens } from "./github/github-tokens.js";
+
+/** Webhook secret configured on the GitHub App (null: webhooks are refused). */
+export const GITHUB_WEBHOOK_SECRET = Symbol("GITHUB_WEBHOOK_SECRET");
 
 /** Nest injection token for the Temporal client (null when workflows run in-process). */
 export const TEMPORAL_CLIENT = Symbol("TEMPORAL_CLIENT");
@@ -27,6 +32,11 @@ export interface CoreDeps {
   sleep?: (ms: number) => Promise<void>;
   /** Temporal client for durable workflows; without it workflows run in-process (tests). */
   temporalClient?: Client;
+  /** GitHub App client; without it GitHub routes explain that the App is not configured. */
+  githubApp?: GitHubApp;
+  /** Signs git-proxy tokens and install state; API and worker must share the secret. */
+  githubTokens?: GitHubTokens;
+  githubWebhookSecret?: string;
 }
 
 const notConfigured = () => Promise.reject(new Error("object storage is not configured"));
@@ -54,6 +64,12 @@ export class CoreModule {
           useValue: deps.runTokens ?? new RunTokens(randomBytes(32).toString("hex")),
         },
         { provide: TEMPORAL_CLIENT, useValue: deps.temporalClient ?? null },
+        { provide: GITHUB_APP, useValue: deps.githubApp ?? new UnconfiguredGitHubApp() },
+        {
+          provide: GITHUB_TOKENS,
+          useValue: deps.githubTokens ?? new GitHubTokens(randomBytes(32).toString("hex")),
+        },
+        { provide: GITHUB_WEBHOOK_SECRET, useValue: deps.githubWebhookSecret ?? null },
         {
           provide: GATEWAY_SLEEP,
           useValue: deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))),
@@ -68,6 +84,9 @@ export class CoreModule {
         RUN_TOKENS,
         GATEWAY_SLEEP,
         TEMPORAL_CLIENT,
+        GITHUB_APP,
+        GITHUB_TOKENS,
+        GITHUB_WEBHOOK_SECRET,
       ],
     };
   }

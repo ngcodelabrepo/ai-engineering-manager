@@ -1,12 +1,14 @@
 import Link from "next/link";
 import {
   api,
+  ApiError,
   handlePageError,
   type AgentRun,
   type ArchitectureVersionSummary,
   type Me,
   type PlanSummary,
   type Project,
+  type RepositoryLink,
   type Requirement,
   type TechPreference,
 } from "../../../../../lib/api";
@@ -28,8 +30,9 @@ export default async function ProjectPage({
   const base = `/orgs/${orgId}/projects/${projectId}`;
   let project: Project, requirements: Requirement[], preferences: TechPreference[];
   let runs: AgentRun[], me: Me, versions: ArchitectureVersionSummary[], plans: PlanSummary[];
+  let repo: RepositoryLink | null;
   try {
-    [project, requirements, preferences, runs, me, versions, plans] = await Promise.all([
+    [project, requirements, preferences, runs, me, versions, plans, repo] = await Promise.all([
       api<Project>(base),
       api<Requirement[]>(`${base}/requirements`),
       api<TechPreference[]>(`${base}/tech-preferences`),
@@ -37,6 +40,10 @@ export default async function ProjectPage({
       api<Me>("/me"),
       api<ArchitectureVersionSummary[]>(`${base}/architecture`),
       api<PlanSummary[]>(`${base}/plans`),
+      api<RepositoryLink>(`${base}/repository`).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }),
     ]);
   } catch (err) {
     handlePageError(err, base);
@@ -174,6 +181,21 @@ export default async function ProjectPage({
         )}
         {canWrite && versions.some((v) => v.status === "approved") && (
           <GeneratePlanButton orgId={orgId} projectId={projectId} />
+        )}
+      </section>
+      <section className="card" aria-label="Repository">
+        <h2>Repository</h2>
+        {repo ? (
+          <p>
+            <strong>{repo.fullName}</strong> <span className="tag">{repo.defaultBranch}</span>
+          </p>
+        ) : (
+          <p className="empty">No repository linked.</p>
+        )}
+        {canWrite && (
+          <Link href={`${base}/repository`}>
+            {repo ? "Change repository" : "Link a repository"}
+          </Link>
         )}
       </section>
       <section className="card">

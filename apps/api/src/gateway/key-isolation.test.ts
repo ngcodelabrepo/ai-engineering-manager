@@ -27,4 +27,12 @@ describe("provider key isolation", () => {
       .filter((f) => !ALLOWED.has(f));
     expect(offenders).toEqual([]);
   });
+
+  it("reads the GitHub App private key only in deps.ts", () => {
+    const offenders = files(SRC)
+      .filter((f) => /GITHUB_APP_PRIVATE_KEY/.test(readFileSync(f, "utf8")))
+      .map((f) => relative(SRC, f))
+      .filter((f) => f !== "deps.ts");
+    expect(offenders).toEqual([]);
+  });
 });
