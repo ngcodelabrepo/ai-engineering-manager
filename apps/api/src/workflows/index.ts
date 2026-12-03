@@ -1,5 +1,6 @@
 // Temporal workflows hosted by the API's worker process (src/worker.ts). Deterministic sandbox:
 // no I/O here; all side effects are activities.
+import { ticketRunProcess, type TicketRunActivities } from "../execution/process.js";
 import type { TicketRunInput } from "../execution/types.js";
 import { proxyActivities } from "@temporalio/workflow";
 import {
@@ -66,14 +67,26 @@ export async function planningWorkflow(input: PlanningInput): Promise<"ready" | 
   );
 }
 
-const ticketRunSteps = proxyActivities<{ executeRun(input: TicketRunInput): Promise<string> }>({
-  // One sandbox per run: the whole run is one activity, bounded by the run's own timeouts.
+const ticketRunWork = proxyActivities<Pick<TicketRunActivities, "executeRun" | "fixCycle">>({
+  // One sandbox per step: bounded by the run's own timeouts.
   startToCloseTimeout: "80 minutes",
-  // Not retried automatically: a run spends money and pushes code; a person starts another.
+  // Not retried automatically: a step spends money and pushes code.
   retry: { maximumAttempts: 1 },
 });
+const ticketRunControl = proxyActivities<Pick<TicketRunActivities, "nextStep" | "escalate">>({
+  startToCloseTimeout: "5 minutes",
+  retry: { initialInterval: "5 seconds", backoffCoefficient: 2, maximumAttempts: 5 },
+});
 
-/** A ticket run: agent in a sandbox -> tests -> ai/ branch -> pull request. */
+/** A ticket run: implement -> review -> fix loop until the gates pass or a person is needed. */
 export async function ticketRunWorkflow(input: TicketRunInput): Promise<string> {
-  return ticketRunSteps.executeRun(input);
+  return ticketRunProcess(
+    {
+      executeRun: ticketRunWork.executeRun,
+      fixCycle: ticketRunWork.fixCycle,
+      nextStep: ticketRunControl.nextStep,
+      escalate: ticketRunControl.escalate,
+    },
+    input,
+  );
 }

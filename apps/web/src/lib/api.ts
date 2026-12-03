@@ -284,6 +284,22 @@ export interface TicketRun {
   costUsd: number;
   modelCalls: number;
   ticket: { key: string; title: string; planId: string };
+  escalation: string | null;
+  escalatedAt: string | null;
+  fixCycles: {
+    id: string;
+    cycle: number;
+    trigger: "review" | "ci";
+    status: "running" | "pushed" | "failed";
+    headShaAfter: string | null;
+    testExitCode: number | null;
+    agentSummary: string | null;
+    error: string | null;
+    addressing: {
+      comments: { severity: string; body: string }[];
+      failedChecks: { name: string }[];
+    };
+  }[];
 }
 export interface ReviewComment {
   id: string;

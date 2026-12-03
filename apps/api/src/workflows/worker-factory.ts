@@ -55,7 +55,14 @@ export function createArchitectureWorker(opts: {
             failPlan: p.failPlan.bind(p),
           }
         : {}),
-      ...(e ? { executeRun: e.executeRun.bind(e) } : {}),
+      ...(e
+        ? {
+            executeRun: e.executeRun.bind(e),
+            nextStep: e.nextStep.bind(e),
+            fixCycle: e.fixCycle.bind(e),
+            escalate: e.escalate.bind(e),
+          }
+        : {}),
     },
   });
 }

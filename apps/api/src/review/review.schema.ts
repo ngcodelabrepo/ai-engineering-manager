@@ -133,6 +133,8 @@ export const gatePolicies = reviewSchema.table("gate_policies", {
   ciChecks: text("ci_checks").notNull(),
   /** CI checks ignored entirely (e.g. a known-flaky job), by exact name. */
   ignoredChecks: text("ignored_checks").array().notNull(),
+  /** Fix cycles before the ticket is escalated to a person (spec 10.4). */
+  maxFixCycles: smallint("max_fix_cycles").notNull().default(3),
   updatedBy: uuid("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

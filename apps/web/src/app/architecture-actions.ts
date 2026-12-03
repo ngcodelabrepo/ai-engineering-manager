@@ -192,3 +192,17 @@ export async function startTicketRun(
   revalidatePath(path);
   redirect(`/orgs/${orgId}/ticket-runs/${id}`);
 }
+
+export async function unblockTicket(
+  orgId: string,
+  ticketId: string,
+  returnTo: string,
+): Promise<ActionState> {
+  try {
+    await api(`/orgs/${orgId}/tickets/${ticketId}/unblock`, { method: "POST" });
+  } catch (err) {
+    return fail(err, returnTo);
+  }
+  revalidatePath(returnTo);
+  return { done: true };
+}

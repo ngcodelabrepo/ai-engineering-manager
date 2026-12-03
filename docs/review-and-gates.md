@@ -44,3 +44,31 @@ failed. Pending gates wait; failed gates block.
 
 CI results arrive by webhook (`check_run`, `check_suite`, `status`) when webhooks are on, and are
 read again whenever readiness is asked for.
+
+## Fix loop and escalation (spec 10.4)
+
+When a review round requests changes (an unresolved blocking comment) or a critical CI check
+fails, the ticket run does not stop there:
+
+1. **Fix cycle**: a new sandbox checks out the run's own `ai/` branch; the agent gets exactly the
+   open findings (each comment with its file, line and suggestion, the failed checks, and why the
+   previous attempt failed, if it did) and fixes them.
+2. The platform re-runs the tests. If they fail, nothing is pushed and the cycle counts as failed.
+3. Otherwise the fix is pushed to the same pull request and a **new review round** starts.
+4. Repeat until every gate passes, or only CI is still running.
+
+The loop **escalates to a person** (ticket → **Blocked**) when:
+
+- the gates still fail after the project's limit of fix cycles (`maxFixCycles`, default **3**,
+  0–10, set with the other gate settings; 0 switches automatic fixes off);
+- the reviewer **rejected** the change (a new implementation is needed);
+- a review could not be completed;
+- with model calls on, the ticket's budget is spent.
+
+The run records a **summary**: why it stopped, every open finding and failed check, and what each
+fix cycle did (pushed commit and review verdict, or why it failed). It is shown on the run page
+and posted on the pull request. A person then fixes it on the branch, waives acceptable findings,
+or **unblocks** the ticket (back to ready) and starts a new run.
+
+Every cycle spends at most the per-run cap for the fix and one for its review; the per-ticket
+cap (default US$5) bounds the whole loop.

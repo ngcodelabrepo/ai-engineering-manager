@@ -108,6 +108,7 @@ export class ReviewService implements OnModuleInit {
           blockingSeverities: row.blockingSeverities as Severity[],
           ciChecks: row.ciChecks as GatePolicy["ciChecks"],
           ignoredChecks: row.ignoredChecks,
+          maxFixCycles: row.maxFixCycles,
         })
       : DEFAULT_POLICY;
   }
@@ -536,5 +537,33 @@ export class ReviewService implements OnModuleInit {
     });
     const run = await this.run(orgId, row.r.ticketRunId);
     return this.refreshGates(run);
+  }
+
+  /**
+   * What still blocks this run: the latest review, its unresolved blocking comments, and the
+   * failed critical CI checks (refreshed now). Input for the fix loop.
+   */
+  async openFindings(run: TicketRunRow) {
+    const policy = await this.policy(run.projectId);
+    const state = await this.refreshGates(run);
+    const [latest] = await this.db
+      .select()
+      .from(reviews)
+      .where(eq(reviews.ticketRunId, run.id))
+      .orderBy(desc(reviews.round))
+      .limit(1);
+    const comments = latest
+      ? (
+          await this.db
+            .select()
+            .from(reviewComments)
+            .where(and(eq(reviewComments.reviewId, latest.id), isNull(reviewComments.resolvedAt)))
+            .orderBy(asc(reviewComments.position))
+        ).filter((c) => policy.blockingSeverities.includes(c.severity))
+      : [];
+    const failedChecks = state.gates.filter(
+      (g) => g.source === "github_checks" && g.critical && g.status === "failed",
+    );
+    return { policy, ready: state.ready, review: latest ?? null, comments, failedChecks };
   }
 }

@@ -15,12 +15,15 @@ export interface GatePolicy {
   blockingSeverities: Severity[];
   ciChecks: "required" | "advisory";
   ignoredChecks: string[];
+  /** Fix cycles before escalating to a person (0-10; 0 escalates at once). */
+  maxFixCycles: number;
 }
 
 export const DEFAULT_POLICY: GatePolicy = {
   blockingSeverities: ["blocker", "major"],
   ciChecks: "required",
   ignoredChecks: [],
+  maxFixCycles: 3,
 };
 
 /** Applies the floors to a requested policy. */
@@ -38,6 +41,9 @@ export function normalisePolicy(p: Partial<GatePolicy>): GatePolicy {
       0,
       50,
     ),
+    maxFixCycles: Number.isInteger(p.maxFixCycles)
+      ? Math.min(10, Math.max(0, p.maxFixCycles!))
+      : DEFAULT_POLICY.maxFixCycles,
   };
 }
 

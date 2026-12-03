@@ -107,6 +107,7 @@ export class ReviewController {
       ignoredChecks: Array.isArray(body?.ignoredChecks)
         ? (body.ignoredChecks as string[])
         : undefined,
+      maxFixCycles: typeof body?.maxFixCycles === "number" ? body.maxFixCycles : undefined,
     });
   }
 }

@@ -1,20 +1,24 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { AuditService } from "../audit/audit.service.js";
 import { DB, type Db } from "../db/client.js";
 import { modelInvocations } from "../gateway/gateway.schema.js";
-import { GatewayService } from "../gateway/gateway.service.js";
+import type { BudgetLimits } from "../gateway/budget.js";
+import { BUDGET_LIMITS, GatewayService } from "../gateway/gateway.service.js";
 import { RUN_TOKENS, RunTokens } from "../gateway/run-token.js";
 import { GitHubService } from "../github/github.service.js";
 import { modelRef, ModelsService } from "../models/models.service.js";
-import { tickets } from "../planning/planning.schema.js";
+import { tickets, type TicketRow } from "../planning/planning.schema.js";
+import { reviews } from "../review/review.schema.js";
 import { ReviewService } from "../review/review.service.js";
 import { SandboxRunner, type ExecResult, type SandboxSession } from "../sandbox/runner.js";
 import { EXECUTION_CONFIG, SANDBOX_RUNNER, type ExecutionConfig } from "./config.js";
-import { ticketRuns, type TicketRunRow } from "./execution.schema.js";
+import { fixCycles, ticketRuns, type TicketRunRow } from "./execution.schema.js";
+import { decideNext, escalationSummary, type NextStep } from "./fix-loop.js";
 import { detectTestCommand, prBody, resultLine, tail } from "./steps.js";
 
 export type { TicketRunInput } from "./types.js";
+import type { FixTask } from "./steps.js";
 import type { TicketRunInput } from "./types.js";
 
 /** Stops a run with a reason a person can act on. */
@@ -28,6 +32,17 @@ class RunFailure extends Error {
 }
 
 const LOG_CAP = 60_000;
+
+const EMPTY_FACTS = {
+  runOpen: false,
+  ready: false,
+  review: null,
+  blockingComments: 0,
+  failedChecks: 0,
+  cyclesDone: 0,
+  maxCycles: 0,
+  budgetLeft: true,
+};
 
 /**
  * One ticket run in one sandbox (MA-10): clone the linked repository through the git proxy,
@@ -49,6 +64,7 @@ export class ExecutionActivitiesService {
     @Inject(SANDBOX_RUNNER) private readonly sandbox: SandboxRunner,
     @Inject(EXECUTION_CONFIG) private readonly config: ExecutionConfig,
     @Inject(ReviewService) private readonly review: ReviewService,
+    @Inject(BUDGET_LIMITS) private readonly limits: BudgetLimits,
   ) {}
 
   private async update(id: string, values: Partial<typeof ticketRuns.$inferInsert>) {
@@ -73,82 +89,8 @@ export class ExecutionActivitiesService {
 
     try {
       await this.update(run.id, { status: "preparing", startedAt: new Date() });
-      const allocation = await this.allocation(run);
-      const apiUrl = this.config.sandboxApiUrl.replace(/\/$/, "");
-      const apiHost = new URL(apiUrl).host;
-      const gatewayToken = await this.runTokens.mint(
-        {
-          orgId: run.orgId,
-          runId: run.id,
-          ticketId: run.ticketId,
-          models: allocation.models,
-          effort: allocation.effort,
-        },
-        Math.ceil((this.config.timeouts.agentMs + this.config.timeouts.testMs) / 1000) + 600,
-      );
-      const git = await this.github.mintGitCredentials(
-        run.orgId,
-        run.projectId,
-        {
-          mode: "push",
-          subject: run.id,
-          actorType: "agent_run",
-          pushPrefix: `refs/heads/${run.branch.slice(0, run.branch.lastIndexOf("/") + 1)}`,
-          ttlSeconds: 2 * 60 * 60,
-        },
-        apiUrl,
-      );
-      const link = await this.github.getLink(run.orgId, run.projectId);
-
-      session = await this.sandbox.open({
-        runId: run.id,
-        allowHosts: [...this.config.allowHosts, apiHost],
-        env: { GIT_TERMINAL_PROMPT: "0", AIEM_RUN_ID: run.id },
-      });
-      await session.writeSecret("git-token", git.token);
-      await session.writeSecret("gateway-token", gatewayToken);
-
-      const task = {
-        runId: run.id,
-        mode: run.mode,
-        model: allocation.modelId,
-        maxTurns: this.config.maxTurns,
-        gatewayUrl: `${apiUrl}/gateway/anthropic`,
-        branch: run.branch,
-        repo: { remoteUrl: git.remoteUrl, defaultBranch: link!.defaultBranch },
-        author: { name: "AIEM Agent", email: "agent@aiem.invalid" },
-        testCommand: "",
-        ticket: {
-          key: ticket.key,
-          title: ticket.title,
-          description: ticket.description,
-          businessContext: ticket.businessContext,
-          technicalContext: ticket.technicalContext,
-          acceptanceCriteria: ticket.acceptanceCriteria,
-          testingRequirements: ticket.testingRequirements,
-          deliverables: ticket.deliverables,
-        },
-      };
-      await session.writeFiles({ ".aiem/task.json": JSON.stringify(task) });
-
-      const prepared = await this.step(session, ["prepare"], this.config.timeouts.prepareMs, note);
-      if (prepared.status !== "prepared")
-        throw new RunFailure(`cloning failed: ${prepared.message ?? "unknown"}`);
-
-      // The platform decides how the project is tested, and runs it itself afterwards.
-      const pkg = (await session.readFiles("repo/package.json")).get("repo/package.json");
-      const lockfiles = await Promise.all(
-        ["pnpm-lock.yaml", "package-lock.json"].map(async (f) =>
-          (await session!.readFiles(`repo/${f}`)).size ? f : null,
-        ),
-      );
-      const testCommand = detectTestCommand(
-        pkg?.toString("utf8"),
-        lockfiles.filter(Boolean) as string[],
-      );
-      if (!testCommand)
-        throw new RunFailure("the repository has no test command (package.json scripts.test)");
-      await session.writeFiles({ ".aiem/task.json": JSON.stringify({ ...task, testCommand }) });
+      const { session: opened, testCommand, allocation } = await this.workspace(run, ticket, note);
+      session = opened;
       await this.update(run.id, { status: "implementing", testCommand });
 
       const implemented = await this.step(
@@ -233,6 +175,395 @@ export class ExecutionActivitiesService {
     } finally {
       await session?.close().catch(() => undefined);
     }
+  }
+
+  /** Gathers the facts and decides the fix loop's next step. */
+  async nextStep(input: TicketRunInput): Promise<NextStep> {
+    const run = await this.load(input);
+    if (run.status !== "pr_opened") return decideNext({ ...EMPTY_FACTS, runOpen: false });
+    const found = await this.review.openFindings(run);
+    const cycles = await this.db
+      .select({ id: fixCycles.id })
+      .from(fixCycles)
+      .where(eq(fixCycles.ticketRunId, run.id));
+    return decideNext({
+      runOpen: true,
+      ready: found.ready,
+      review: found.review
+        ? { status: found.review.status, outcome: found.review.outcome, error: found.review.error }
+        : null,
+      blockingComments: found.comments.length,
+      failedChecks: found.failedChecks.length,
+      cyclesDone: cycles.length,
+      maxCycles: found.policy.maxFixCycles,
+      budgetLeft: await this.budgetLeft(run),
+    });
+  }
+
+  /**
+   * One fix cycle (spec 10.4): the agent addresses the latest findings on the same branch, the
+   * platform re-runs the tests, pushes, and requests a new review round. A cycle whose tests fail
+   * pushes nothing; it still counts toward the limit.
+   */
+  async fixCycle(args: {
+    input: TicketRunInput;
+    cycle: number;
+    trigger: "review" | "ci";
+  }): Promise<string> {
+    const run = await this.load(args.input);
+    const [existing] = await this.db
+      .select()
+      .from(fixCycles)
+      .where(and(eq(fixCycles.ticketRunId, run.id), eq(fixCycles.cycle, args.cycle)));
+    if (existing) return existing.status; // retried activity: already handled
+    const [ticket] = await this.db.select().from(tickets).where(eq(tickets.id, run.ticketId));
+    const found = await this.review.openFindings(run);
+    const [previous] = await this.db
+      .select()
+      .from(fixCycles)
+      .where(eq(fixCycles.ticketRunId, run.id))
+      .orderBy(desc(fixCycles.cycle))
+      .limit(1);
+    const fix: FixTask = {
+      cycle: args.cycle,
+      comments: found.comments.map((c) => ({
+        severity: c.severity,
+        category: c.category,
+        path: c.path,
+        line: c.line,
+        body: c.body,
+        suggestion: c.suggestion,
+      })),
+      failedChecks: found.failedChecks.map((g) => ({
+        name: g.label,
+        summary: g.summary,
+        detailsUrl: g.detailsUrl ?? null,
+      })),
+      reviewSummary: found.review?.summary ?? null,
+      previousFailure:
+        previous?.status === "failed"
+          ? (previous.error ?? "the previous fix attempt failed")
+          : null,
+    };
+    const [row] = await this.db
+      .insert(fixCycles)
+      .values({
+        ticketRunId: run.id,
+        cycle: args.cycle,
+        trigger: args.trigger,
+        addressing: fix as unknown as Record<string, unknown>,
+        reviewId: found.review?.id,
+        headShaBefore: run.headSha,
+      })
+      .returning();
+    await this.db
+      .update(tickets)
+      .set({ status: "in_progress" })
+      .where(eq(tickets.id, run.ticketId));
+
+    let log = run.log ?? "";
+    const note = (text: string) => {
+      log = tail(log + text + "\n", LOG_CAP);
+    };
+    note(`--- fix cycle ${args.cycle} (${args.trigger}) ---`);
+    let session: SandboxSession | undefined;
+    try {
+      const opened = await this.workspace(run, ticket!, note, fix);
+      session = opened.session;
+      const implemented = await this.step(
+        session,
+        ["implement"],
+        this.config.timeouts.agentMs,
+        note,
+      );
+      if (implemented.status === "no_changes") throw new RunFailure("the agent made no changes");
+      if (implemented.status !== "implemented") {
+        throw new RunFailure(
+          `the agent did not finish: ${implemented.message ?? implemented.status}`,
+        );
+      }
+      const tests = await session.exec(["sh", "-c", opened.testCommand], {
+        cwd: "repo",
+        timeoutMs: this.config.timeouts.testMs,
+        outputBytes: 256 * 1024,
+      });
+      note(`$ ${opened.testCommand}\n${tail(tests.stdout + tests.stderr, 8000)}`);
+      await this.db
+        .update(fixCycles)
+        .set({
+          testExitCode: tests.exitCode,
+          agentSummary: String(implemented.summary ?? "").slice(0, 8000),
+        })
+        .where(eq(fixCycles.id, row!.id));
+      if (tests.timedOut) throw new RunFailure("the tests timed out");
+      if (tests.exitCode !== 0) throw new RunFailure(`the tests failed (exit ${tests.exitCode})`);
+      const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note);
+      if (pushed.status !== "pushed")
+        throw new RunFailure(`push failed: ${pushed.message ?? "unknown"}`);
+      const head = String(pushed.head ?? "");
+      await session.close().catch(() => undefined);
+      session = undefined;
+
+      await this.db.transaction(async (tx) => {
+        await tx
+          .update(fixCycles)
+          .set({ status: "pushed", headShaAfter: head, completedAt: sql`now()` })
+          .where(eq(fixCycles.id, row!.id));
+        await tx
+          .update(ticketRuns)
+          .set({
+            headSha: head,
+            testExitCode: tests.exitCode,
+            testOutput: tail(tests.stdout + tests.stderr, 20_000),
+            changedFiles: [
+              ...new Set([
+                ...(run.changedFiles ?? []),
+                ...((implemented.changedFiles as string[]) ?? []),
+              ]),
+            ],
+            log,
+          })
+          .where(eq(ticketRuns.id, run.id));
+        await tx
+          .update(tickets)
+          .set({ status: "review_pending" })
+          .where(eq(tickets.id, run.ticketId));
+        await this.audit.append(tx, {
+          orgId: run.orgId,
+          actor: { type: "agent_run", id: run.id },
+          action: "ticket_run.fix_pushed",
+          subject: { type: "ticket", id: run.ticketId },
+          payload: {
+            cycle: args.cycle,
+            trigger: args.trigger,
+            head,
+            addressed: fix.comments.length,
+          },
+        });
+      });
+      // A new review round of the updated pull request.
+      await this.review.request(run.orgId, run.id, null);
+      await this.review.last;
+      return "pushed";
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      note(`fix cycle ${args.cycle} failed: ${message}`);
+      await this.db.transaction(async (tx) => {
+        await tx
+          .update(fixCycles)
+          .set({ status: "failed", error: message.slice(0, 2000), completedAt: sql`now()` })
+          .where(eq(fixCycles.id, row!.id));
+        await tx.update(ticketRuns).set({ log }).where(eq(ticketRuns.id, run.id));
+        await tx
+          .update(tickets)
+          .set({ status: "changes_requested" })
+          .where(eq(tickets.id, run.ticketId));
+        await this.audit.append(tx, {
+          orgId: run.orgId,
+          actor: { type: "agent_run", id: run.id },
+          action: "ticket_run.fix_failed",
+          subject: { type: "ticket", id: run.ticketId },
+          payload: { cycle: args.cycle, error: message.slice(0, 500) },
+        });
+      });
+      return "failed";
+    } finally {
+      await session?.close().catch(() => undefined);
+    }
+  }
+
+  /** Stops the loop: the ticket is Blocked with a summary a person can act on. */
+  async escalate(args: { input: TicketRunInput; reason: string }): Promise<void> {
+    const run = await this.load(args.input);
+    if (run.escalatedAt) return;
+    const [ticket] = await this.db.select().from(tickets).where(eq(tickets.id, run.ticketId));
+    const found = await this.review.openFindings(run);
+    const cycles = await this.db
+      .select({ c: fixCycles, outcome: reviews.outcome })
+      .from(fixCycles)
+      .leftJoin(
+        reviews,
+        and(
+          eq(reviews.ticketRunId, fixCycles.ticketRunId),
+          eq(reviews.round, sql`${fixCycles.cycle} + 1`),
+        ),
+      )
+      .where(eq(fixCycles.ticketRunId, run.id))
+      .orderBy(fixCycles.cycle);
+    const summary = escalationSummary({
+      ticket: { key: ticket!.key, title: ticket!.title },
+      branch: run.branch,
+      prUrl: run.prUrl,
+      reason: args.reason,
+      openComments: found.comments.map((c) => ({
+        severity: c.severity,
+        path: c.path,
+        line: c.line,
+        body: c.body,
+      })),
+      failedChecks: found.failedChecks.map((g) => ({ name: g.label, summary: g.summary })),
+      cycles: cycles.map(({ c, outcome }) => ({
+        cycle: c.cycle,
+        trigger: c.trigger,
+        status: c.status,
+        headShaAfter: c.headShaAfter,
+        testExitCode: c.testExitCode,
+        error: c.error,
+        reviewOutcome: outcome,
+      })),
+    });
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(ticketRuns)
+        .set({ escalation: summary, escalatedAt: sql`now()` })
+        .where(eq(ticketRuns.id, run.id));
+      await tx.update(tickets).set({ status: "blocked" }).where(eq(tickets.id, run.ticketId));
+      await this.audit.append(tx, {
+        orgId: run.orgId,
+        actor: { type: "agent_run", id: run.id },
+        action: "ticket_run.escalated",
+        subject: { type: "ticket", id: run.ticketId },
+        payload: { reason: args.reason, cycles: cycles.length, open: found.comments.length },
+      });
+    });
+    // Tell the people watching the pull request too (best effort).
+    const repo = await this.github.repoRef(run.orgId, run.projectId);
+    if (repo && run.prNumber && run.headSha) {
+      await this.github.client
+        .createReview(repo, run.prNumber, {
+          commitId: run.headSha,
+          body: `### Escalated to a person\n\n${summary}`,
+          comments: [],
+        })
+        .catch((err: unknown) => this.log.warn(`escalation not posted: ${String(err)}`));
+    }
+  }
+
+  private async load(input: TicketRunInput): Promise<TicketRunRow> {
+    const [run] = await this.db
+      .select()
+      .from(ticketRuns)
+      .where(and(eq(ticketRuns.orgId, input.orgId), eq(ticketRuns.id, input.runId)));
+    if (!run) throw new Error("ticket run not found");
+    return run;
+  }
+
+  /** With real credits, is anything left of the ticket's budget? (The gateway enforces it too.) */
+  private async budgetLeft(run: TicketRunRow): Promise<boolean> {
+    if (!this.gateway.live) return true;
+    const [spent] = await this.db
+      .select({ usd: sql<number>`coalesce(sum(${modelInvocations.costUsd}), 0)::float8` })
+      .from(modelInvocations)
+      .where(
+        and(eq(modelInvocations.orgId, run.orgId), eq(modelInvocations.ticketId, run.ticketId)),
+      );
+    return this.limits.perTicketUsd - Number(spent?.usd ?? 0) >= 0.05;
+  }
+
+  /**
+   * Opens a sandbox for this run with run-scoped credentials, clones the repository (a fix
+   * cycle checks out the run's existing branch) and decides the test command.
+   */
+  private async workspace(
+    run: TicketRunRow,
+    ticket: TicketRow,
+    note: (t: string) => void,
+    fix?: FixTask,
+  ): Promise<{
+    session: SandboxSession;
+    testCommand: string;
+    allocation: Awaited<ReturnType<ExecutionActivitiesService["allocation"]>>;
+  }> {
+    const allocation = await this.allocation(run);
+    const apiUrl = this.config.sandboxApiUrl.replace(/\/$/, "");
+    const apiHost = new URL(apiUrl).host;
+    const gatewayToken = await this.runTokens.mint(
+      {
+        orgId: run.orgId,
+        runId: run.id,
+        ticketId: run.ticketId,
+        models: allocation.models,
+        effort: allocation.effort,
+      },
+      Math.ceil((this.config.timeouts.agentMs + this.config.timeouts.testMs) / 1000) + 600,
+    );
+    const git = await this.github.mintGitCredentials(
+      run.orgId,
+      run.projectId,
+      {
+        mode: "push",
+        subject: run.id,
+        actorType: "agent_run",
+        pushPrefix: `refs/heads/${run.branch.slice(0, run.branch.lastIndexOf("/") + 1)}`,
+        ttlSeconds: 2 * 60 * 60,
+      },
+      apiUrl,
+    );
+    const link = await this.github.getLink(run.orgId, run.projectId);
+
+    const session = await this.sandbox.open({
+      runId: run.id,
+      allowHosts: [...this.config.allowHosts, apiHost],
+      env: { GIT_TERMINAL_PROMPT: "0", AIEM_RUN_ID: run.id },
+    });
+    await session.writeSecret("git-token", git.token);
+    await session.writeSecret("gateway-token", gatewayToken);
+
+    const task = {
+      runId: run.id,
+      mode: run.mode,
+      model: allocation.modelId,
+      maxTurns: this.config.maxTurns,
+      gatewayUrl: `${apiUrl}/gateway/anthropic`,
+      branch: run.branch,
+      /** Fix cycles continue the existing branch; the first run creates it. */
+      existingBranch: Boolean(fix),
+      fix: fix ?? null,
+      repo: { remoteUrl: git.remoteUrl, defaultBranch: link!.defaultBranch },
+      author: { name: "AIEM Agent", email: "agent@aiem.invalid" },
+      testCommand: "",
+      ticket: {
+        key: ticket.key,
+        title: ticket.title,
+        description: ticket.description,
+        businessContext: ticket.businessContext,
+        technicalContext: ticket.technicalContext,
+        acceptanceCriteria: ticket.acceptanceCriteria,
+        testingRequirements: ticket.testingRequirements,
+        deliverables: ticket.deliverables,
+      },
+    };
+    await session.writeFiles({ ".aiem/task.json": JSON.stringify(task) });
+
+    let prepared: Record<string, unknown>;
+    try {
+      prepared = await this.step(session, ["prepare"], this.config.timeouts.prepareMs, note);
+    } catch (err) {
+      await session.close().catch(() => undefined);
+      throw err;
+    }
+    if (prepared.status !== "prepared") {
+      await session.close().catch(() => undefined);
+      throw new RunFailure(`cloning failed: ${prepared.message ?? "unknown"}`);
+    }
+
+    // The platform decides how the project is tested, and runs it itself afterwards.
+    const pkg = (await session.readFiles("repo/package.json")).get("repo/package.json");
+    const lockfiles = await Promise.all(
+      ["pnpm-lock.yaml", "package-lock.json"].map(async (f) =>
+        (await session!.readFiles(`repo/${f}`)).size ? f : null,
+      ),
+    );
+    const testCommand = detectTestCommand(
+      pkg?.toString("utf8"),
+      lockfiles.filter(Boolean) as string[],
+    );
+    if (!testCommand) {
+      await session.close().catch(() => undefined);
+      throw new RunFailure("the repository has no test command (package.json scripts.test)");
+    }
+    await session.writeFiles({ ".aiem/task.json": JSON.stringify({ ...task, testCommand }) });
+    return { session, testCommand, allocation };
   }
 
   /** Runs one agent-runner step and returns its AIEM_RESULT line. */
