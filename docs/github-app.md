@@ -26,7 +26,7 @@ GitHub cannot restrict an App token to a branch, which is why the proxy exists.
    - **Setup URL:** `http://localhost:3000/github/setup`, **Redirect on update:** on.
    - **Webhook:** off for local use (GitHub cannot reach localhost). See _Webhooks_ below.
    - **Repository permissions:** Contents _Read and write_, Pull requests _Read and write_,
-     Issues _Read and write_, Checks _Read-only_, Commit statuses _Read-only_,
+     Issues _Read and write_, Checks _Read-only_, Commit statuses _Read and write_,
      Metadata _Read-only_. Everything else _No access_.
    - **Where can this GitHub App be installed?** Only on this account.
 3. Note the **App ID** and the **slug** (the name in the App's URL).
@@ -71,3 +71,14 @@ forwarding service), switch the App's webhook on with that URL, set a secret, pu
 in `GITHUB_WEBHOOK_SECRET`, and subscribe to: Pull request, Push, Check run, Check suite, Issues.
 Signatures are verified (HMAC-SHA256) and each delivery is stored once. Uninstalling the App or
 removing a repository from it unlinks the affected projects.
+
+## Changing the App's permissions later
+
+MA-11 publishes the quality gates as the commit status `aiem/quality-gates`, which needs
+**Commit statuses: Read and write**. For an App created with read-only statuses:
+**GitHub App → Permissions & events → Commit statuses → Read and write → Save**, then accept
+the new permission on the installation (**Settings → GitHub Apps → Configure → Review request**).
+Until then the platform still enforces the gates itself; only the GitHub status is missing.
+
+For customer repositories, add `aiem/quality-gates` as a required status check on the default
+branch, so nobody (person or bot) can merge past a failed gate on GitHub either.

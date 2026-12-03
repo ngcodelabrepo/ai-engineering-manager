@@ -5,11 +5,16 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
+  CheckRun,
+  CommitState,
   GitHubApp,
   GitHubInstallation,
   GitHubRepository,
   PullRequest,
+  PullRequestFile,
   PullRequestInput,
+  RepoRef,
+  ReviewInput,
   RepoPermissions,
   RepoToken,
 } from "../github/app-client.js";
@@ -48,6 +53,18 @@ export class FakeGitHub implements GitHubApp {
   /** Pull requests opened, per repository. */
   readonly pulls: Array<PullRequestInput & PullRequest & { fullName: string; headSha: string }> =
     [];
+  /** CI check runs per commit SHA (tests set them). */
+  readonly checks = new Map<string, CheckRun[]>();
+  /** Reviews and commit statuses posted by the platform. */
+  readonly reviews: Array<ReviewInput & { number: number }> = [];
+  readonly statuses: Array<{
+    sha: string;
+    state: CommitState;
+    context: string;
+    description: string;
+  }> = [];
+  /** Simulates an installation that has not granted statuses: write. */
+  statusesForbidden = false;
   /** Requests that reached the git server: "METHOD path". */
   readonly gitRequests: string[] = [];
   private readonly tokens = new Map<string, { repo: string; write: boolean }>();
@@ -90,17 +107,25 @@ export class FakeGitHub implements GitHubApp {
   }
 
   /** Commits files straight to a branch of the "GitHub" repository (test setup only). */
-  commit(fullName: string, branch: string, files: Record<string, string>, message = "Update") {
+  commit(
+    fullName: string,
+    branch: string,
+    files: Record<string, string>,
+    message = "Update",
+  ): string {
     const work = mkdtempSync(join(tmpdir(), "aiem-commit-"));
     try {
-      git(["clone", "-q", "--branch", branch, this.barePath(fullName), work]);
+      git(["clone", "-q", this.barePath(fullName), work]);
+      const exists = this.ref(fullName, `refs/heads/${branch}`);
+      git(["checkout", "-q", "-B", branch, exists ? `origin/${branch}` : "origin/main"], work);
       for (const [path, content] of Object.entries(files)) {
         mkdirSync(join(work, path, ".."), { recursive: true });
         writeFileSync(join(work, path), content);
       }
       git(["add", "-A"], work);
       git(["commit", "-q", "-m", message], work);
-      git(["push", "-q", "origin", branch], work);
+      git(["push", "-q", "origin", `HEAD:refs/heads/${branch}`], work);
+      return git(["rev-parse", "HEAD"], work).trim();
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -159,6 +184,59 @@ export class FakeGitHub implements GitHubApp {
     };
     this.pulls.push(created);
     return { number, url: created.url };
+  }
+
+  async pullRequestFiles(repo: RepoRef, number: number): Promise<PullRequestFile[]> {
+    const pr = this.pulls.find((p) => p.number === number && p.fullName === repo.fullName);
+    if (!pr) throw new Error("GitHub 404: pull request not found");
+    const bare = this.barePath(repo.fullName);
+    const names = git([
+      "--git-dir",
+      bare,
+      "diff",
+      "--name-status",
+      `refs/heads/${pr.base}...${pr.headSha}`,
+    ])
+      .trim()
+      .split("\n")
+      .filter(Boolean);
+    return names.map((line) => {
+      const [code, path] = line.split("\t") as [string, string];
+      const patch = git([
+        "--git-dir",
+        bare,
+        "diff",
+        `refs/heads/${pr.base}...${pr.headSha}`,
+        "--",
+        path,
+      ]);
+      return {
+        path,
+        status: code === "A" ? "added" : code === "D" ? "removed" : "modified",
+        additions: (patch.match(/^\+[^+]/gm) ?? []).length,
+        deletions: (patch.match(/^-[^-]/gm) ?? []).length,
+        patch: patch.slice(patch.indexOf("@@")),
+      };
+    });
+  }
+
+  async checkRuns(_repo: RepoRef, sha: string): Promise<CheckRun[]> {
+    return this.checks.get(sha) ?? [];
+  }
+
+  async createReview(_repo: RepoRef, number: number, review: ReviewInput) {
+    this.reviews.push({ ...review, number });
+    return { id: this.reviews.length };
+  }
+
+  async setCommitStatus(
+    _repo: RepoRef,
+    sha: string,
+    status: { state: CommitState; context: string; description: string },
+  ) {
+    if (this.statusesForbidden)
+      throw new Error("GitHub 403: Resource not accessible by integration");
+    this.statuses.push({ sha, ...status });
   }
 
   async listInstallationRepositories(id: number): Promise<GitHubRepository[]> {

@@ -105,7 +105,28 @@ describe.skipIf(Boolean(problem))("ticket run in a sandbox (scripted agent)", ()
       .select()
       .from(tickets)
       .where(eq(tickets.id, t.ticket("T-1").id));
-    expect(ticket!.status).toBe("review_pending");
+    // Reviewed automatically right after the PR opened (fake reviewer: approved).
+    expect(ticket!.status).toBe("approved");
+    const reviews = (
+      await app.call("GET", `/orgs/${t.orgId}/ticket-runs/${r.id}/reviews`, { token: t.owner })
+    ).body;
+    expect(reviews.reviews[0]).toMatchObject({
+      status: "completed",
+      reviewerRole: "code_reviewer",
+    });
+    expect(reviews.reviews[0].reviewerTier).toBe(reviews.reviews[0].implementerTier + 1);
+    expect(gh.reviews).toHaveLength(1);
+    const ready = (
+      await app.call("GET", `/orgs/${t.orgId}/ticket-runs/${r.id}/merge-readiness`, {
+        token: t.owner,
+      })
+    ).body;
+    expect(ready).toMatchObject({ ready: true, state: "success" });
+    expect(gh.statuses.at(-1)).toMatchObject({
+      sha: r.headSha,
+      state: "success",
+      context: "aiem/quality-gates",
+    });
   });
 
   it("does not push or open a pull request when the tests fail", async () => {

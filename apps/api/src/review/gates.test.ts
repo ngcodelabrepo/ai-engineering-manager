@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import {
+  ciGates,
+  commentableLines,
+  DEFAULT_POLICY,
+  diffForReview,
+  normaliseOutcome,
+  normalisePolicy,
+  readiness,
+  reviewGate,
+  testsGate,
+  type ReviewFacts,
+} from "./gates.js";
+
+const done = (o: Partial<ReviewFacts> = {}): ReviewFacts => ({
+  status: "completed",
+  outcome: "approved",
+  round: 1,
+  unresolved: [],
+  humanApprovalRequired: false,
+  ...o,
+});
+
+describe("merge policy", () => {
+  it("an unresolved blocker comment prevents merge", () => {
+    const gates = [
+      testsGate(0, "npm test"),
+      reviewGate(done({ outcome: "changes_requested", unresolved: ["blocker"] }), DEFAULT_POLICY),
+    ];
+    const r = readiness(gates);
+    expect(r).toMatchObject({ ready: false, state: "failure" });
+    expect(r.blockers[0]).toMatch(/Independent code review: Unresolved: 1 blocker/);
+  });
+
+  it("is ready once blocking comments are resolved and every critical gate passed", () => {
+    const gates = [
+      testsGate(0, "npm test"),
+      ...ciGates(
+        [
+          {
+            name: "build",
+            status: "completed",
+            conclusion: "success",
+            detailsUrl: null,
+            app: null,
+          },
+        ],
+        DEFAULT_POLICY,
+      ),
+      reviewGate(done({ outcome: "changes_requested", unresolved: ["minor"] }), DEFAULT_POLICY),
+    ];
+    expect(readiness(gates)).toEqual({ ready: true, state: "success", blockers: [] });
+  });
+
+  it("waits for pending gates and fails on failed ones", () => {
+    const pendingCi = ciGates(
+      [{ name: "e2e", status: "in_progress", conclusion: null, detailsUrl: null, app: null }],
+      DEFAULT_POLICY,
+    );
+    expect(
+      readiness([testsGate(0, "t"), ...pendingCi, reviewGate(done(), DEFAULT_POLICY)]),
+    ).toMatchObject({
+      ready: false,
+      state: "pending",
+    });
+    const failedCi = ciGates(
+      [{ name: "lint", status: "completed", conclusion: "failure", detailsUrl: null, app: null }],
+      DEFAULT_POLICY,
+    );
+    expect(
+      readiness([testsGate(0, "t"), ...failedCi, reviewGate(done(), DEFAULT_POLICY)]).state,
+    ).toBe("failure");
+    expect(readiness([testsGate(1, "t"), reviewGate(done(), DEFAULT_POLICY)]).ready).toBe(false);
+    expect(readiness([testsGate(0, "t"), reviewGate(null, DEFAULT_POLICY)]).state).toBe("pending");
+    expect(
+      readiness([testsGate(0, "t"), reviewGate(done({ status: "failed" }), DEFAULT_POLICY)]).ready,
+    ).toBe(false);
+    expect(
+      readiness([testsGate(0, "t"), reviewGate(done({ outcome: "rejected" }), DEFAULT_POLICY)])
+        .ready,
+    ).toBe(false);
+  });
+
+  it("lets a project make CI advisory or ignore a check, but never drop the floors", () => {
+    const policy = normalisePolicy({
+      blockingSeverities: ["minor"],
+      ciChecks: "advisory",
+      ignoredChecks: ["flaky", " flaky "],
+    });
+    expect(policy).toEqual({
+      blockingSeverities: ["blocker", "minor"],
+      ciChecks: "advisory",
+      ignoredChecks: ["flaky"],
+    });
+    const ci = ciGates(
+      [
+        { name: "flaky", status: "completed", conclusion: "failure", detailsUrl: null, app: null },
+        { name: "lint", status: "completed", conclusion: "failure", detailsUrl: null, app: null },
+      ],
+      policy,
+    );
+    expect(ci.map((g) => [g.key, g.critical])).toEqual([["ci:lint", false]]);
+    expect(readiness([testsGate(0, "t"), ...ci, reviewGate(done(), policy)]).ready).toBe(true);
+    // A blocker blocks even if a project asked for only "minor".
+    expect(reviewGate(done({ unresolved: ["blocker"] }), policy).status).toBe("failed");
+    // Unreadable checks wait instead of passing silently.
+    expect(ciGates({ error: "403" }, DEFAULT_POLICY)[0]).toMatchObject({
+      status: "pending",
+      critical: true,
+    });
+  });
+});
+
+describe("review outcome normalisation", () => {
+  const blocking = DEFAULT_POLICY.blockingSeverities;
+  it("never approves with blocking findings, and needs a finding to request changes", () => {
+    expect(normaliseOutcome("approved", ["blocker"], blocking)).toBe("changes_requested");
+    expect(normaliseOutcome("approved_with_suggestions", ["major", "minor"], blocking)).toBe(
+      "changes_requested",
+    );
+    expect(normaliseOutcome("changes_requested", ["minor"], blocking)).toBe(
+      "approved_with_suggestions",
+    );
+    expect(normaliseOutcome("changes_requested", [], blocking)).toBe("approved");
+    expect(normaliseOutcome("rejected", [], blocking)).toBe("rejected");
+  });
+});
+
+describe("diff helpers", () => {
+  it("caps the diff and finds commentable lines", () => {
+    const files = [
+      {
+        path: "a.js",
+        status: "modified",
+        additions: 1,
+        deletions: 1,
+        patch: "@@ -1,2 +1,2 @@\n line1\n-old\n+new",
+      },
+      { path: "big.js", status: "added", additions: 9, deletions: 0, patch: "x".repeat(500) },
+    ];
+    const d = diffForReview(files, 200);
+    expect(d.truncated).toBe(true);
+    expect(d.text).toContain("--- a.js (modified, +1 -1)");
+    expect(d.text).toContain("big.js (added, +9 -0)\n(omitted");
+    expect([...commentableLines(files[0]!.patch)]).toEqual([1, 2]);
+    expect(commentableLines("@@ -10,3 +20,4 @@\n a\n+b\n+c\n d").has(23)).toBe(true);
+  });
+});

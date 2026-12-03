@@ -4,6 +4,7 @@ import { TEMPORAL_CLIENT } from "../core.module.js";
 import { GatewayModule } from "../gateway/gateway.module.js";
 import { GitHubModule } from "../github/github.module.js";
 import { ModelsModule } from "../models/models.module.js";
+import { ReviewModule } from "../review/review.module.js";
 import { ExecutionActivitiesService } from "./execution.activities.js";
 import { ExecutionController } from "./execution.controller.js";
 import { ExecutionService } from "./execution.service.js";
@@ -11,7 +12,7 @@ import { InProcessTicketRunner, TemporalTicketRunner, TICKET_RUNNER } from "./ru
 
 /** Ticket runs: agents implementing tickets in sandboxes and opening pull requests. */
 @Module({
-  imports: [GatewayModule, GitHubModule, ModelsModule],
+  imports: [GatewayModule, GitHubModule, ModelsModule, ReviewModule],
   controllers: [ExecutionController],
   providers: [
     ExecutionService,

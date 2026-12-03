@@ -8,6 +8,7 @@ import { RUN_TOKENS, RunTokens } from "../gateway/run-token.js";
 import { GitHubService } from "../github/github.service.js";
 import { modelRef, ModelsService } from "../models/models.service.js";
 import { tickets } from "../planning/planning.schema.js";
+import { ReviewService } from "../review/review.service.js";
 import { SandboxRunner, type ExecResult, type SandboxSession } from "../sandbox/runner.js";
 import { EXECUTION_CONFIG, SANDBOX_RUNNER, type ExecutionConfig } from "./config.js";
 import { ticketRuns, type TicketRunRow } from "./execution.schema.js";
@@ -47,6 +48,7 @@ export class ExecutionActivitiesService {
     @Inject(RUN_TOKENS) private readonly runTokens: RunTokens,
     @Inject(SANDBOX_RUNNER) private readonly sandbox: SandboxRunner,
     @Inject(EXECUTION_CONFIG) private readonly config: ExecutionConfig,
+    @Inject(ReviewService) private readonly review: ReviewService,
   ) {}
 
   private async update(id: string, values: Partial<typeof ticketRuns.$inferInsert>) {
@@ -211,6 +213,15 @@ export class ExecutionActivitiesService {
         prUrl: pr.url,
         log,
       });
+      // Submit for independent review (spec 10.1), by another agent one tier higher.
+      await session.close().catch(() => undefined);
+      session = undefined;
+      try {
+        await this.review.request(run.orgId, run.id, null);
+        await this.review.last;
+      } catch (err) {
+        this.log.warn(`run ${run.id}: review not started: ${String(err)}`);
+      }
       return "pr_opened";
     } catch (err) {
       const status = err instanceof RunFailure ? err.status : "failed";

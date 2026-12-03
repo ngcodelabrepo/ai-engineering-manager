@@ -99,7 +99,7 @@ export class ExecutionService {
     if (estimate.live && !confirm) {
       throw new ConflictException({
         code: "confirm_cost",
-        message: `An agent run uses real API credits: at most US$${estimate.maxUsd.toFixed(2)} (per-run cap US$${estimate.perRunCapUsd}; this ticket has used US$${estimate.ticketSpentUsd.toFixed(2)} of US$${estimate.perTicketCapUsd}). Send confirm: true to continue.`,
+        message: `An agent run uses real API credits: at most US$${estimate.maxUsd.toFixed(2)} for the implementation plus at most US$${estimate.perRunCapUsd.toFixed(2)} for the independent review (per-run cap US$${estimate.perRunCapUsd}; this ticket has used US$${estimate.ticketSpentUsd.toFixed(2)} of US$${estimate.perTicketCapUsd}). Send confirm: true to continue.`,
         estimate,
       });
     }

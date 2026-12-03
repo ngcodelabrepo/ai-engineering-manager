@@ -33,6 +33,34 @@ export interface PullRequest {
   number: number;
   url: string;
 }
+export interface PullRequestFile {
+  path: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  /** Unified diff of the file; absent for binary or very large files. */
+  patch?: string;
+}
+export interface CheckRun {
+  name: string;
+  /** queued, in_progress, completed, ... */
+  status: string;
+  /** success, failure, neutral, cancelled, skipped, timed_out, action_required, stale, null */
+  conclusion: string | null;
+  detailsUrl: string | null;
+  app: string | null;
+}
+export interface ReviewInput {
+  commitId: string;
+  body: string;
+  comments: { path: string; line: number; body: string }[];
+}
+export type CommitState = "pending" | "success" | "failure" | "error";
+export interface RepoRef {
+  installationId: number;
+  repositoryId: number;
+  fullName: string;
+}
 export interface RepoToken {
   token: string;
   expiresAt: Date;
@@ -58,6 +86,18 @@ export interface GitHubApp {
     fullName: string,
     pr: PullRequestInput,
   ): Promise<PullRequest>;
+  /** The files a pull request changes, with their patches. */
+  pullRequestFiles(repo: RepoRef, number: number): Promise<PullRequestFile[]>;
+  /** CI check runs reported on a commit (checks: read). */
+  checkRuns(repo: RepoRef, sha: string): Promise<CheckRun[]>;
+  /** Posts a review (as comments; the platform's own gates decide merging). */
+  createReview(repo: RepoRef, number: number, review: ReviewInput): Promise<{ id: number }>;
+  /** Sets a commit status (statuses: write), so branch protection can require it. */
+  setCommitStatus(
+    repo: RepoRef,
+    sha: string,
+    status: { state: CommitState; context: string; description: string; targetUrl?: string },
+  ): Promise<void>;
   /** Deletes an ai/ branch (cleanup after merge or abandon). Refuses anything else. */
   deleteBranch(
     installationId: number,
@@ -99,6 +139,18 @@ export class UnconfiguredGitHubApp implements GitHubApp {
     return Promise.reject(new GitHubNotConfigured());
   }
   createPullRequest(): Promise<PullRequest> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  pullRequestFiles(): Promise<PullRequestFile[]> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  checkRuns(): Promise<CheckRun[]> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  createReview(): Promise<{ id: number }> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  setCommitStatus(): Promise<void> {
     return Promise.reject(new GitHubNotConfigured());
   }
   repoToken(): Promise<RepoToken> {
@@ -236,6 +288,101 @@ export class GitHubAppClient implements GitHubApp {
       },
     );
     return { number: res.number, url: res.html_url };
+  }
+
+  async pullRequestFiles(repo: RepoRef, number: number): Promise<PullRequestFile[]> {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      pull_requests: "read",
+      contents: "read",
+      metadata: "read",
+    });
+    const files: PullRequestFile[] = [];
+    for (let page = 1; page <= 30; page++) {
+      const batch = await this.request<
+        { filename: string; status: string; additions: number; deletions: number; patch?: string }[]
+      >(`/repos/${repo.fullName}/pulls/${number}/files?per_page=100&page=${page}`, { token });
+      files.push(
+        ...batch.map((f) => ({
+          path: f.filename,
+          status: f.status,
+          additions: f.additions,
+          deletions: f.deletions,
+          patch: f.patch,
+        })),
+      );
+      if (batch.length < 100) break;
+    }
+    return files;
+  }
+
+  async checkRuns(repo: RepoRef, sha: string): Promise<CheckRun[]> {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      checks: "read",
+      metadata: "read",
+    });
+    const res = await this.request<{
+      check_runs: {
+        name: string;
+        status: string;
+        conclusion: string | null;
+        details_url: string | null;
+        app: { slug: string } | null;
+      }[];
+    }>(`/repos/${repo.fullName}/commits/${sha}/check-runs?per_page=100&filter=latest`, { token });
+    return res.check_runs.map((c) => ({
+      name: c.name,
+      status: c.status,
+      conclusion: c.conclusion,
+      detailsUrl: c.details_url,
+      app: c.app?.slug ?? null,
+    }));
+  }
+
+  async createReview(repo: RepoRef, number: number, review: ReviewInput) {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      pull_requests: "write",
+      metadata: "read",
+    });
+    const res = await this.request<{ id: number }>(
+      `/repos/${repo.fullName}/pulls/${number}/reviews`,
+      {
+        method: "POST",
+        token,
+        body: {
+          commit_id: review.commitId,
+          body: review.body,
+          event: "COMMENT",
+          comments: review.comments.map((c) => ({
+            path: c.path,
+            line: c.line,
+            side: "RIGHT",
+            body: c.body,
+          })),
+        },
+      },
+    );
+    return { id: res.id };
+  }
+
+  async setCommitStatus(
+    repo: RepoRef,
+    sha: string,
+    status: { state: CommitState; context: string; description: string; targetUrl?: string },
+  ) {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      statuses: "write",
+      metadata: "read",
+    });
+    await this.request(`/repos/${repo.fullName}/statuses/${sha}`, {
+      method: "POST",
+      token,
+      body: {
+        state: status.state,
+        context: status.context,
+        description: status.description.slice(0, 140),
+        ...(status.targetUrl ? { target_url: status.targetUrl } : {}),
+      },
+    });
   }
 
   async deleteBranch(
