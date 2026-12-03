@@ -10,6 +10,18 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+        exclude-patterns: ["@opentelemetry/*"]
+    ignore:
+      # Temporal's OpenTelemetry interceptors (apps/workers) are built on OpenTelemetry SDK 1.x.
+      # SDK 2.x/3.x (and the 0.2xx+ exporters) break them. Lift this when Temporal moves.
+      - dependency-name: "@opentelemetry/resources"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@opentelemetry/sdk-trace-base"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@opentelemetry/core"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@opentelemetry/exporter-trace-otlp-http"
+        versions: [">=0.200.0"]
 
   - package-ecosystem: pub
     directory: /apps/mobile
