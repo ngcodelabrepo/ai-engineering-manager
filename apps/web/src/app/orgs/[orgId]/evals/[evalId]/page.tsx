@@ -23,6 +23,7 @@ export default async function EvalRunPage({
   } catch (err) {
     handlePageError(err, path);
   }
+  const review = run.cases.some((c) => c.expectDefect !== null);
   return (
     <>
       <p>
@@ -39,7 +40,14 @@ export default async function EvalRunPage({
       {run.scores.map((s) => (
         <p key={s.id} className={s.regression ? "error" : undefined}>
           {s.role} on <code>{s.model}</code>: {pct(s.score)} ({s.passed}/{s.cases} passed,{" "}
-          {change(s.changePct)}){s.regression && <span className="tag">regression</span>}
+          {change(s.changePct)})
+          {s.recall !== null && (
+            <>
+              {" "}
+              · recall {pct(s.recall)} · false blocks {pct(s.falsePositiveRate)}
+            </>
+          )}
+          {s.regression && <span className="tag">regression</span>}
         </p>
       ))}
       <section className="card" aria-label="Cases">
@@ -50,7 +58,7 @@ export default async function EvalRunPage({
               <th>Ticket</th>
               <th>Result</th>
               <th>Score</th>
-              <th>Fix cycles</th>
+              <th>{review ? "Change" : "Fix cycles"}</th>
               <th>Cost</th>
               <th>Detail</th>
             </tr>
@@ -65,7 +73,11 @@ export default async function EvalRunPage({
                   <span className="tag">{c.status}</span>
                 </td>
                 <td>{pct(c.score)}</td>
-                <td>{c.fixCycles}</td>
+                <td>
+                  {review
+                    ? `${c.expectDefect ? "planted defect" : "clean"}${c.flagged === null ? "" : c.flagged ? ", blocked" : ", let through"}`
+                    : c.fixCycles}
+                </td>
                 <td>{usd(c.costUsd)}</td>
                 <td>
                   {c.detail}{" "}

@@ -99,6 +99,12 @@ export const evalCases = evalSchema.table(
     costUsd: real("cost_usd").notNull().default(0),
     durationMs: integer("duration_ms"),
     detail: text("detail"),
+    /** Review suites: the change has a planted defect (null for implementation suites). */
+    expectDefect: boolean("expect_defect"),
+    /** Review suites: the reviewer left at least one blocking comment. */
+    flagged: boolean("flagged"),
+    /** Review suites: a blocking comment points at the defect's file. */
+    located: boolean("located"),
     startedAt: timestamp("started_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
@@ -131,6 +137,10 @@ export const evalScores = evalSchema.table(
     baselineScoreId: uuid("baseline_score_id"),
     changePct: real("change_pct"),
     regression: boolean("regression").notNull().default(false),
+    /** Review suites: share of planted defects the reviewer blocked on. */
+    recall: real("recall"),
+    /** Review suites: share of clean changes the reviewer wrongly blocked. */
+    falsePositiveRate: real("false_positive_rate"),
     acknowledgedBy: uuid("acknowledged_by").references(() => users.id),
     acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

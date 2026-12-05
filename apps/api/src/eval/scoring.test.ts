@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compare, scoreCase, suiteScore } from "./scoring.js";
+import { compare, reviewRates, scoreCase, scoreReviewCase, suiteScore } from "./scoring.js";
 
 describe("evaluation scoring", () => {
   const base = { prOpened: true, gatesPassed: true, escalated: false, fixCycles: 0 };
@@ -35,5 +35,41 @@ describe("evaluation scoring", () => {
     expect(compare(0.71, 0.8)).toEqual({ changePct: -11.3, regression: true });
     expect(compare(0.9, 0.8)).toEqual({ changePct: 12.5, regression: false });
     expect(compare(0, 1)).toEqual({ changePct: -100, regression: true });
+  });
+});
+
+describe("reviewer scoring", () => {
+  const f = { reviewed: true, expectDefect: true, flagged: true, located: true };
+
+  it("rewards blocking on the planted defect, half for blocking elsewhere, none for missing it", () => {
+    expect(scoreReviewCase(f)).toEqual({ result: "passed", score: 1 });
+    expect(scoreReviewCase({ ...f, located: false })).toEqual({ result: "partial", score: 0.5 });
+    expect(scoreReviewCase({ ...f, flagged: false, located: false })).toEqual({
+      result: "failed",
+      score: 0,
+    });
+  });
+
+  it("rewards letting a clean change through and penalises blocking it", () => {
+    const clean = { ...f, expectDefect: false, located: false };
+    expect(scoreReviewCase({ ...clean, flagged: false })).toEqual({ result: "passed", score: 1 });
+    expect(scoreReviewCase(clean)).toEqual({ result: "failed", score: 0 });
+  });
+
+  it("scores a review that never completed 0", () => {
+    expect(scoreReviewCase({ ...f, reviewed: false })).toEqual({ result: "failed", score: 0 });
+  });
+
+  it("computes recall and the false-positive rate", () => {
+    expect(
+      reviewRates([
+        { expectDefect: true, flagged: true },
+        { expectDefect: true, flagged: false },
+        { expectDefect: true, flagged: true },
+        { expectDefect: false, flagged: true },
+        { expectDefect: false, flagged: false },
+      ]),
+    ).toEqual({ recall: 0.6667, falsePositiveRate: 0.5 });
+    expect(reviewRates([])).toEqual({ recall: null, falsePositiveRate: null });
   });
 });

@@ -363,6 +363,7 @@ export interface MergeRequest {
 export interface EvalSuite {
   id: string;
   title: string;
+  kind: "implementation" | "review";
   role: string;
   repository: string;
   cases: { key: string; title: string }[];
@@ -392,6 +393,8 @@ export interface EvalScore {
   baselineScore: number | null;
   changePct: number | null;
   regression: boolean;
+  recall: number | null;
+  falsePositiveRate: number | null;
   acknowledgedAt: string | null;
   createdAt: string;
 }
@@ -417,6 +420,9 @@ export interface EvalCase {
   model: string | null;
   score: number | null;
   fixCycles: number;
+  expectDefect: boolean | null;
+  flagged: boolean | null;
+  located: boolean | null;
   costUsd: number;
   durationMs: number | null;
   detail: string | null;
