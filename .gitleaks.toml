@@ -6,4 +6,10 @@ useDefault = true
 description = "Public identifiers that match generic secret patterns"
 # Auth0 client ID of the 'AIEM Web' application. Public by design (sent in every browser
 # login redirect); the client secret is never committed.
-regexes = ['''bqPcrH9o66k9QLuZoE1W5rsG0PK6TXul''']
+# Made-up credential-shaped strings in apps/api/src/notifications/redact.test.ts, which checks
+# that notifications mask secrets. Exact values only; any real key still fails the scan.
+regexes = [
+  '''bqPcrH9o66k9QLuZoE1W5rsG0PK6TXul''',
+  '''AKIAABCDEFGHIJKLMNOP''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcdefghijklmnop''',
+]
