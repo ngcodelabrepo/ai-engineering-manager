@@ -532,3 +532,20 @@ export interface NotificationPreferences {
   emailConfigured: boolean;
   kinds: { kind: string; label: string; inApp: boolean; email: boolean; custom: boolean }[];
 }
+
+export interface CostView {
+  month: string;
+  live: boolean;
+  limits: { monthlyUsd: number; perRunUsd: number; perTicketUsd: number };
+  spentUsd: number;
+  reservedUsd: number;
+  remainingUsd: number;
+  usedPct: number | null;
+  calls: number;
+  alerts: { thresholdPct: number; createdAt: string }[];
+  byDay: { day: string; usd: number; calls: number }[];
+  byModel: { model: string; usd: number; calls: number }[];
+  byProject: { projectId: string | null; name: string; usd: number; calls: number }[];
+  byRole: { role: string; usd: number; calls: number }[];
+  byTicket: { ticketId: string | null; usd: number; calls: number }[];
+}
