@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import {
   api,
   handlePageError,
+  type EvalScore,
   type GitHubOverview,
   type Me,
   type Member,
@@ -18,13 +19,14 @@ const CAN_WRITE = new Set(["owner", "admin"]);
 export default async function OrgPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params;
   const path = `/orgs/${orgId}`;
-  let me: Me, projects: Project[], members: Member[], github: GitHubOverview;
+  let me: Me, projects: Project[], members: Member[], github: GitHubOverview, alerts: EvalScore[];
   try {
-    [me, projects, members, github] = await Promise.all([
+    [me, projects, members, github, alerts] = await Promise.all([
       api<Me>("/me"),
       api<Project[]>(`/orgs/${orgId}/projects`),
       api<Member[]>(`/orgs/${orgId}/members`),
       api<GitHubOverview>(`/orgs/${orgId}/github`),
+      api<EvalScore[]>(`/orgs/${orgId}/eval-alerts`),
     ]);
   } catch (err) {
     handlePageError(err, path);
@@ -35,6 +37,12 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
   return (
     <>
       <h1>{org.name}</h1>
+      {alerts.length > 0 && (
+        <p role="alert" className="error">
+          Evaluation regression: {alerts.length === 1 ? "a score" : `${alerts.length} scores`}{" "}
+          dropped by more than 10%. <Link href={`${path}/evals`}>Review</Link>
+        </p>
+      )}
       <section className="card">
         <h2>Projects</h2>
         {projects.length === 0 ? (
@@ -52,7 +60,8 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
       </section>
       {CAN_WRITE.has(org.role) && <CreateProjectForm orgId={orgId} />}
       <p>
-        <Link href={`/orgs/${orgId}/approvals`}>Approvals</Link>
+        <Link href={`/orgs/${orgId}/approvals`}>Approvals</Link> ·{" "}
+        <Link href={`/orgs/${orgId}/evals`}>Evaluations</Link>
       </p>
       <section className="card" aria-label="GitHub">
         <h2>GitHub</h2>

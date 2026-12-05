@@ -40,6 +40,7 @@ export async function startTestApp(
     | "githubWebhookSecret"
     | "sandbox"
     | "execution"
+    | "evalExecutor"
   > = {},
   options: { listenHost?: string } = {},
 ) {

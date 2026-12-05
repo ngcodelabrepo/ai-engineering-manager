@@ -14,6 +14,7 @@ import { GITHUB_TOKENS, GitHubTokens } from "./github/github-tokens.js";
 
 import { EXECUTION_CONFIG, SANDBOX_RUNNER, type ExecutionConfig } from "./execution/config.js";
 import { SandboxRunner } from "./sandbox/runner.js";
+import { EVAL_EXECUTOR, type EvalCaseExecutor } from "./eval/executor.js";
 
 /** Webhook secret configured on the GitHub App (null: webhooks are refused). */
 export const GITHUB_WEBHOOK_SECRET = Symbol("GITHUB_WEBHOOK_SECRET");
@@ -43,6 +44,8 @@ export interface CoreDeps {
   /** Sandbox runner (local Docker). Checked when a run starts, not at boot. */
   sandbox?: SandboxRunner;
   execution?: ExecutionConfig;
+  /** Evaluation case executor; tests replace the real one (ticket runs). */
+  evalExecutor?: EvalCaseExecutor;
 }
 
 const notConfigured = () => Promise.reject(new Error("object storage is not configured"));
@@ -76,6 +79,7 @@ export class CoreModule {
           useValue: deps.githubTokens ?? new GitHubTokens(randomBytes(32).toString("hex")),
         },
         { provide: GITHUB_WEBHOOK_SECRET, useValue: deps.githubWebhookSecret ?? null },
+        { provide: EVAL_EXECUTOR, useValue: deps.evalExecutor ?? null },
         { provide: SANDBOX_RUNNER, useValue: deps.sandbox ?? new SandboxRunner() },
         {
           provide: EXECUTION_CONFIG,
@@ -105,6 +109,7 @@ export class CoreModule {
         GITHUB_WEBHOOK_SECRET,
         SANDBOX_RUNNER,
         EXECUTION_CONFIG,
+        EVAL_EXECUTOR,
       ],
     };
   }

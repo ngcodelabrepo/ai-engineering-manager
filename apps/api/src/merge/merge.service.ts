@@ -40,6 +40,13 @@ export class MergeService implements OnModuleInit {
     @Inject(PlanningService) private readonly planning: PlanningService,
   ) {}
 
+  private readonly exclusions: Array<(run: TicketRunRow) => Promise<boolean>> = [];
+
+  /** Runs that never ask for approval (evaluation runs: their pull requests are not for merging). */
+  exclude(predicate: (run: TicketRunRow) => Promise<boolean>) {
+    this.exclusions.push(predicate);
+  }
+
   onModuleInit() {
     this.review.onReadiness((run, r) => this.sync(run, r.ready));
   }
@@ -51,6 +58,7 @@ export class MergeService implements OnModuleInit {
    */
   async sync(run: TicketRunRow, ready: boolean) {
     if (run.status !== "pr_opened" || !run.headSha || !run.prNumber) return;
+    for (const excluded of this.exclusions) if (await excluded(run)) return;
     const open = await this.db
       .select()
       .from(mergeRequests)

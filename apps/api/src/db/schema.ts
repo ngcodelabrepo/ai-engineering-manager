@@ -59,3 +59,4 @@ export * from "../github/github.schema.js";
 export * from "../execution/execution.schema.js";
 export * from "../review/review.schema.js";
 export * from "../merge/merge.schema.js";
+export * from "../eval/eval.schema.js";
