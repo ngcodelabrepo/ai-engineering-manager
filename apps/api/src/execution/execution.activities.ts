@@ -15,6 +15,7 @@ import { SandboxRunner, type ExecResult, type SandboxSession } from "../sandbox/
 import { EXECUTION_CONFIG, SANDBOX_RUNNER, type ExecutionConfig } from "./config.js";
 import { fixCycles, ticketRuns, type TicketRunRow } from "./execution.schema.js";
 import { decideNext, escalationSummary, type NextStep } from "./fix-loop.js";
+import { LiveLog } from "./live-log.js";
 import { detectTestCommand, prBody, resultLine, tail } from "./steps.js";
 
 export type { TicketRunInput } from "./types.js";
@@ -81,10 +82,9 @@ export class ExecutionActivitiesService {
 
     const [ticket] = await this.db.select().from(tickets).where(eq(tickets.id, run.ticketId));
     if (!ticket) throw new Error("ticket not found");
-    let log = "";
-    const note = (text: string) => {
-      log = tail(log + text + "\n", LOG_CAP);
-    };
+    const live = this.liveLog(run.id, "");
+    const note = (text: string) => live.note(text);
+    const stream = (text: string) => live.append(text);
     let session: SandboxSession | undefined;
 
     try {
@@ -98,6 +98,7 @@ export class ExecutionActivitiesService {
         ["implement"],
         this.config.timeouts.agentMs,
         note,
+        stream,
       );
       await this.update(run.id, {
         agentSummary: String(implemented.summary ?? "").slice(0, 8000),
@@ -111,12 +112,14 @@ export class ExecutionActivitiesService {
       }
 
       await this.update(run.id, { status: "verifying" });
+      note(`$ ${testCommand}`);
       const tests = await session.exec(["sh", "-c", testCommand], {
         cwd: "repo",
         timeoutMs: this.config.timeouts.testMs,
         outputBytes: 256 * 1024,
+        onOutput: stream,
       });
-      note(`$ ${testCommand}\n${tail(tests.stdout + tests.stderr, 8000)}`);
+      note(`(exit ${tests.exitCode ?? "none"})`);
       await this.update(run.id, {
         testExitCode: tests.exitCode,
         testOutput: tail(tests.stdout + tests.stderr, 20_000),
@@ -125,7 +128,7 @@ export class ExecutionActivitiesService {
       if (tests.exitCode !== 0) throw new RunFailure(`the tests failed (exit ${tests.exitCode})`);
 
       await this.update(run.id, { status: "pushing" });
-      const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note);
+      const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note, stream);
       if (pushed.status !== "pushed")
         throw new RunFailure(`push failed: ${pushed.message ?? "unknown"}`);
 
@@ -153,7 +156,7 @@ export class ExecutionActivitiesService {
         headSha: String(pushed.head ?? ""),
         prNumber: pr.number,
         prUrl: pr.url,
-        log,
+        log: await live.stop(),
       });
       // Submit for independent review (spec 10.1), by another agent one tier higher.
       await session.close().catch(() => undefined);
@@ -170,7 +173,10 @@ export class ExecutionActivitiesService {
       const message = err instanceof Error ? err.message : String(err);
       if (!(err instanceof RunFailure)) this.log.error(`run ${run.id}: ${message}`);
       note(`error: ${message}`);
-      await this.finish(run, status, "ready", { error: message.slice(0, 2000), log });
+      await this.finish(run, status, "ready", {
+        error: message.slice(0, 2000),
+        log: await live.stop(),
+      });
       return status;
     } finally {
       await session?.close().catch(() => undefined);
@@ -261,10 +267,9 @@ export class ExecutionActivitiesService {
       .set({ status: "in_progress" })
       .where(eq(tickets.id, run.ticketId));
 
-    let log = run.log ?? "";
-    const note = (text: string) => {
-      log = tail(log + text + "\n", LOG_CAP);
-    };
+    const live = this.liveLog(run.id, run.log ?? "");
+    const note = (text: string) => live.note(text);
+    const stream = (text: string) => live.append(text);
     note(`--- fix cycle ${args.cycle} (${args.trigger}) ---`);
     let session: SandboxSession | undefined;
     try {
@@ -275,6 +280,7 @@ export class ExecutionActivitiesService {
         ["implement"],
         this.config.timeouts.agentMs,
         note,
+        stream,
       );
       if (implemented.status === "no_changes") throw new RunFailure("the agent made no changes");
       if (implemented.status !== "implemented") {
@@ -282,12 +288,14 @@ export class ExecutionActivitiesService {
           `the agent did not finish: ${implemented.message ?? implemented.status}`,
         );
       }
+      note(`$ ${opened.testCommand}`);
       const tests = await session.exec(["sh", "-c", opened.testCommand], {
         cwd: "repo",
         timeoutMs: this.config.timeouts.testMs,
         outputBytes: 256 * 1024,
+        onOutput: stream,
       });
-      note(`$ ${opened.testCommand}\n${tail(tests.stdout + tests.stderr, 8000)}`);
+      note(`(exit ${tests.exitCode ?? "none"})`);
       await this.db
         .update(fixCycles)
         .set({
@@ -297,13 +305,14 @@ export class ExecutionActivitiesService {
         .where(eq(fixCycles.id, row!.id));
       if (tests.timedOut) throw new RunFailure("the tests timed out");
       if (tests.exitCode !== 0) throw new RunFailure(`the tests failed (exit ${tests.exitCode})`);
-      const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note);
+      const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note, stream);
       if (pushed.status !== "pushed")
         throw new RunFailure(`push failed: ${pushed.message ?? "unknown"}`);
       const head = String(pushed.head ?? "");
       await session.close().catch(() => undefined);
       session = undefined;
 
+      const log = await live.stop();
       await this.db.transaction(async (tx) => {
         await tx
           .update(fixCycles)
@@ -348,6 +357,7 @@ export class ExecutionActivitiesService {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       note(`fix cycle ${args.cycle} failed: ${message}`);
+      const log = await live.stop();
       await this.db.transaction(async (tx) => {
         await tx
           .update(fixCycles)
@@ -567,17 +577,30 @@ export class ExecutionActivitiesService {
   }
 
   /** Runs one agent-runner step and returns its AIEM_RESULT line. */
+  /** A live log for a run: written to the run's row about once a second while it works. */
+  private liveLog(runId: string, initial: string) {
+    return new LiveLog(
+      initial,
+      LOG_CAP,
+      (log) => this.update(runId, { log }),
+      this.config.liveLogMs ?? 1000,
+    );
+  }
+
   private async step(
     session: SandboxSession,
     args: string[],
     timeoutMs: number,
     note: (t: string) => void,
+    stream?: (t: string) => void,
   ): Promise<Record<string, unknown>> {
+    if (stream) note(`$ agent-runner ${args.join(" ")}`);
     const r: ExecResult = await session.exec(["node", "/opt/aiem/agent-runner.mjs", ...args], {
       timeoutMs,
       outputBytes: 512 * 1024,
+      onOutput: stream,
     });
-    note(tail(`$ agent-runner ${args.join(" ")}\n${r.stdout}${r.stderr}`, 30_000));
+    if (!stream) note(tail(`$ agent-runner ${args.join(" ")}\n${r.stdout}${r.stderr}`, 30_000));
     if (r.timedOut)
       throw new RunFailure(
         `${args[0]} timed out after ${Math.round(timeoutMs / 60000)} min`,

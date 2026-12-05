@@ -63,4 +63,12 @@ test("plan tickets from a locked architecture and reject a dependency cycle", as
   await run.getByRole("button", { name: "Run agent" }).click();
   await expect(run.getByRole("alert")).toContainText("Link a repository to the project first.");
   await expect(page.getByRole("form", { name: "Run agent on T-2" })).toHaveCount(0);
+
+  // MA-15: the ticket trace shows everything about one ticket; nothing has run yet.
+  await t1.getByTestId("trace").click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("T-1:");
+  await expect(page.getByTestId("ticket-status")).toHaveText("ready");
+  await expect(page.getByTestId("cost-total")).toHaveText("US$0.00");
+  await expect(page.getByText("No agent has worked on this ticket yet.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Timeline" })).toBeVisible();
 });

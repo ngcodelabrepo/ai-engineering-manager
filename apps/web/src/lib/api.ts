@@ -256,6 +256,7 @@ export interface RepositoryLink {
 }
 export interface TicketRun {
   id: string;
+  ticketId: string;
   attempt: number;
   status:
     | "queued"
@@ -421,4 +422,96 @@ export interface EvalCase {
   detail: string | null;
   ticketRunId: string | null;
   prUrl: string | null;
+}
+
+export interface TraceRun {
+  id: string;
+  attempt: number;
+  status: string;
+  active: boolean;
+  mode: string;
+  model: string;
+  effort: string | null;
+  branch: string;
+  headSha: string | null;
+  prNumber: number | null;
+  prUrl: string | null;
+  testCommand: string | null;
+  testExitCode: number | null;
+  changedFiles: string[];
+  agentSummary: string | null;
+  error: string | null;
+  escalation: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  cost: { implementationUsd: number; reviewUsd: number };
+  commits: { sha: string; message: string; author: string; date: string }[] | null;
+  commitsError: string | null;
+  fixCycles: {
+    cycle: number;
+    trigger: string;
+    status: string;
+    headShaAfter: string | null;
+    testExitCode: number | null;
+    error: string | null;
+  }[];
+  reviews: {
+    id: string;
+    round: number;
+    status: string;
+    outcome: string | null;
+    summary: string | null;
+    headSha: string;
+    reviewerModel: string | null;
+    reviewerTier: number | null;
+    humanApprovalRequired: boolean;
+    error: string | null;
+    costUsd: number;
+    comments: {
+      id: string;
+      severity: string;
+      category: string;
+      path: string;
+      line: number;
+      body: string;
+      resolution: string | null;
+    }[];
+  }[];
+  mergeRequests: {
+    id: string;
+    status: string;
+    headSha: string;
+    note: string | null;
+    error: string | null;
+    mergeCommitSha: string | null;
+  }[];
+}
+
+export interface TicketTrace {
+  ticket: {
+    id: string;
+    key: string;
+    title: string;
+    description: string;
+    status: string;
+    complexity: string;
+    priority: string;
+    assignedRole: string;
+    acceptanceCriteria: string[];
+    planId: string;
+    projectId: string;
+  };
+  repository: string | null;
+  costs: {
+    totalUsd: number;
+    implementationUsd: number;
+    reviewUsd: number;
+    otherUsd: number;
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    byModel: { model: string; usd: number; calls: number }[];
+  };
+  runs: TraceRun[];
+  timeline: { at: string; action: string; actor: string }[];
 }

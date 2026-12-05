@@ -13,6 +13,7 @@ import { ExecutionModule } from "./execution/execution.module.js";
 import { ReviewModule } from "./review/review.module.js";
 import { MergeModule } from "./merge/merge.module.js";
 import { EvalModule } from "./eval/eval.module.js";
+import { TraceModule } from "./trace/trace.module.js";
 import { ProjectsModule } from "./projects/projects.module.js";
 
 /**
@@ -39,6 +40,7 @@ export class AppModule {
         ReviewModule,
         MergeModule,
         EvalModule,
+        TraceModule,
       ],
       controllers: [HealthController],
     };

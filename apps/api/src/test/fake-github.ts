@@ -12,6 +12,7 @@ import type {
   GitHubInstallation,
   GitHubRepository,
   MergeInput,
+  PullRequestCommit,
   PullRequestState,
   PullRequest,
   PullRequestFile,
@@ -273,6 +274,28 @@ export class FakeGitHub implements GitHubApp {
       headRef: pr.head,
       baseRef: pr.base,
     };
+  }
+
+  async listPullRequestCommits(repo: RepoRef, number: number): Promise<PullRequestCommit[]> {
+    const pr = this.pulls.find((p) => p.number === number && p.fullName === repo.fullName);
+    if (!pr) throw new GitHubApiError(404, "GitHub 404: Not Found");
+    const head = this.ref(repo.fullName, `refs/heads/${pr.head}`) ?? pr.headSha;
+    const out = git([
+      "--git-dir",
+      this.barePath(repo.fullName),
+      "log",
+      "--reverse",
+      "--format=%H%x1f%B%x1f%an%x1f%aI%x1e",
+      `refs/heads/${pr.base}..${head}`,
+    ]);
+    return out
+      .split("\x1e")
+      .map((r) => r.trim())
+      .filter(Boolean)
+      .map((r) => {
+        const [sha, message, author, date] = r.split("\x1f");
+        return { sha: sha!, message: message!.trim(), author: author!, date: date! };
+      });
   }
 
   /** GitHub's merge rules: open PR, head still at `sha`, branch protection satisfied. */

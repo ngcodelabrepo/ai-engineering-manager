@@ -184,6 +184,11 @@ function TicketRow({
         )}
       </td>
       <td>
+        <p>
+          <Link href={`/orgs/${orgId}/tickets/${t.id}`} data-testid="trace">
+            trace
+          </Link>
+        </p>
         {t.latestRun && (
           <p>
             <Link href={`/orgs/${orgId}/ticket-runs/${t.latestRun.id}`} data-testid="run-status">
