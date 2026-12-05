@@ -262,6 +262,15 @@ describe("evaluation harness", () => {
     const audit = (await app.call("GET", `/orgs/${orgId}/audit`, { token: owner })).body;
     const actions = (audit.events ?? audit).map((e: { action: string }) => e.action);
     expect(actions).toContain("eval.regression");
+    // MB-1: the owner is told.
+    const box = (await app.call("GET", "/me/notifications", { token: owner })).body;
+    expect(box.items).toContainEqual(
+      expect.objectContaining({
+        kind: "eval_regression",
+        title: "Evaluation regression: sample-todo",
+        link: `/orgs/${orgId}/evals/${big.id}`,
+      }),
+    );
 
     const history = (
       await app.call("GET", `/orgs/${orgId}/eval-scores?suite=sample-todo`, { token: owner })

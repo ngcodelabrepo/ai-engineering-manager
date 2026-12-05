@@ -13,6 +13,7 @@ import { executionConfigFromEnv } from "./execution/config.js";
 import { GitHubAppClient } from "./github/app-client.js";
 import { GitHubTokens } from "./github/github-tokens.js";
 import { JwtVerifier } from "./identity/jwt.js";
+import { mailerFromEnv } from "./notifications/mailer.js";
 import { S3Storage, s3ConfigFromEnv } from "./storage/storage.js";
 
 /**
@@ -92,6 +93,8 @@ export async function buildDeps(config: ApiConfig): Promise<{ deps: CoreDeps; po
       githubTokens: githubTokensFromEnv(),
       githubWebhookSecret: process.env.GITHUB_WEBHOOK_SECRET || undefined,
       execution: executionConfigFromEnv(config.port),
+      mailer: mailerFromEnv(),
+      webBaseUrl: process.env.APP_BASE_URL ?? "http://localhost:3000",
     },
   };
 }

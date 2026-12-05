@@ -13,6 +13,7 @@ import { users } from "../db/schema.js";
 import { ticketRuns, type TicketRunRow } from "../execution/execution.schema.js";
 import { GitHubService } from "../github/github.service.js";
 import { tickets } from "../planning/planning.schema.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { PlanningService } from "../planning/planning.service.js";
 import { reviews } from "../review/review.schema.js";
 import { ReviewService } from "../review/review.service.js";
@@ -38,6 +39,7 @@ export class MergeService implements OnModuleInit {
     @Inject(GitHubService) private readonly github: GitHubService,
     @Inject(ReviewService) private readonly review: ReviewService,
     @Inject(PlanningService) private readonly planning: PlanningService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   private readonly exclusions: Array<(run: TicketRunRow) => Promise<boolean>> = [];
@@ -86,7 +88,7 @@ export class MergeService implements OnModuleInit {
         ),
       );
     if (existing) return;
-    await this.db.transaction(async (tx) => {
+    const created = await this.db.transaction(async (tx) => {
       const [row] = await tx
         .insert(mergeRequests)
         .values({
@@ -107,7 +109,22 @@ export class MergeService implements OnModuleInit {
         subject: { type: "ticket_run", id: run.id },
         payload: { requestId: row.id, prNumber: run.prNumber, headSha: run.headSha },
       });
+      return row;
     });
+    if (created) {
+      const [ticket] = await this.db
+        .select({ key: tickets.key, title: tickets.title })
+        .from(tickets)
+        .where(eq(tickets.id, run.ticketId));
+      await this.notifications.notify({
+        orgId: run.orgId,
+        kind: "merge_approval",
+        title: `Approve merge: ${ticket?.key}: ${ticket?.title}`,
+        body: `Every quality gate passed on commit ${run.headSha!.slice(0, 7)} of pull request #${run.prNumber}. Approving merges exactly this commit.`,
+        link: `/orgs/${run.orgId}/approvals`,
+        subject: { type: "merge_request", id: created.id },
+      });
+    }
   }
 
   private async close(

@@ -15,6 +15,7 @@ import { SandboxRunner, type ExecResult, type SandboxSession } from "../sandbox/
 import { EXECUTION_CONFIG, SANDBOX_RUNNER, type ExecutionConfig } from "./config.js";
 import { fixCycles, ticketRuns, type TicketRunRow } from "./execution.schema.js";
 import { decideNext, escalationSummary, type NextStep } from "./fix-loop.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { LiveLog } from "./live-log.js";
 import { detectTestCommand, prBody, resultLine, tail } from "./steps.js";
 
@@ -66,6 +67,7 @@ export class ExecutionActivitiesService {
     @Inject(EXECUTION_CONFIG) private readonly config: ExecutionConfig,
     @Inject(ReviewService) private readonly review: ReviewService,
     @Inject(BUDGET_LIMITS) private readonly limits: BudgetLimits,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   private async update(id: string, values: Partial<typeof ticketRuns.$inferInsert>) {
@@ -436,6 +438,14 @@ export class ExecutionActivitiesService {
         payload: { reason: args.reason, cycles: cycles.length, open: found.comments.length },
       });
     });
+    await this.notifications.notify({
+      orgId: run.orgId,
+      kind: "escalation",
+      title: `Escalated: ${ticket!.key}: ${ticket!.title}`,
+      body: `The fix loop stopped (${args.reason}) after ${cycles.length} fix cycle(s), with ${found.comments.length} open finding(s). The ticket is blocked until a person takes over.`,
+      link: `/orgs/${run.orgId}/tickets/${run.ticketId}`,
+      subject: { type: "ticket_run", id: run.id },
+    });
     // Tell the people watching the pull request too (best effort).
     const repo = await this.github.repoRef(run.orgId, run.projectId);
     if (repo && run.prNumber && run.headSha) {
@@ -661,5 +671,19 @@ export class ExecutionActivitiesService {
         },
       });
     });
+    if (status === "failed" || status === "timed_out") {
+      const [ticket] = await this.db
+        .select({ key: tickets.key, title: tickets.title })
+        .from(tickets)
+        .where(eq(tickets.id, run.ticketId));
+      await this.notifications.notify({
+        orgId: run.orgId,
+        kind: "run_failed",
+        title: `Run ${status === "timed_out" ? "timed out" : "failed"}: ${ticket?.key}: ${ticket?.title}`,
+        body: `Attempt ${run.attempt}: ${values.error ?? status}. The ticket is ready to run again.`,
+        link: `/orgs/${run.orgId}/ticket-runs/${run.id}`,
+        subject: { type: "ticket_run", id: run.id },
+      });
+    }
   }
 }

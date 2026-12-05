@@ -21,6 +21,7 @@ import type { BudgetLimits } from "../gateway/budget.js";
 import { modelInvocations } from "../gateway/gateway.schema.js";
 import { GitHubService } from "../github/github.service.js";
 import { MergeService } from "../merge/merge.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { epics, milestones, plans, tickets } from "../planning/planning.schema.js";
 import { ProjectsService } from "../projects/projects.service.js";
 import { ReviewService } from "../review/review.service.js";
@@ -66,6 +67,7 @@ export class EvalService implements OnModuleInit {
     @Inject(SANDBOX_RUNNER) private readonly sandbox: SandboxRunner,
     @Inject(BUDGET_LIMITS) private readonly limits: BudgetLimits,
     @Inject(EVAL_EXECUTOR) private readonly injected: EvalCaseExecutor | null,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   async onModuleInit() {
@@ -457,6 +459,7 @@ export class EvalService implements OnModuleInit {
       score: number;
       baseline: number;
       changePct: number;
+      scoreId: string;
     }[] = [];
     await this.db.transaction(async (tx) => {
       for (const group of groups.values()) {
@@ -478,22 +481,25 @@ export class EvalService implements OnModuleInit {
           .orderBy(desc(evalScores.createdAt))
           .limit(1);
         const cmp = compare(score, baseline ? baseline.score : null);
-        await tx.insert(evalScores).values({
-          orgId: run.orgId,
-          evalRunId: run.id,
-          suite: run.suite,
-          role,
-          model,
-          mode: run.mode,
-          cases: group.length,
-          passed: group.filter((c) => c.status === "passed").length,
-          score,
-          costUsd: group.reduce((s, c) => s + c.costUsd, 0),
-          baselineScore: baseline?.score ?? null,
-          baselineScoreId: baseline?.id ?? null,
-          changePct: cmp.changePct,
-          regression: cmp.regression,
-        });
+        const [inserted] = await tx
+          .insert(evalScores)
+          .values({
+            orgId: run.orgId,
+            evalRunId: run.id,
+            suite: run.suite,
+            role,
+            model,
+            mode: run.mode,
+            cases: group.length,
+            passed: group.filter((c) => c.status === "passed").length,
+            score,
+            costUsd: group.reduce((s, c) => s + c.costUsd, 0),
+            baselineScore: baseline?.score ?? null,
+            baselineScoreId: baseline?.id ?? null,
+            changePct: cmp.changePct,
+            regression: cmp.regression,
+          })
+          .returning({ id: evalScores.id });
         if (cmp.regression) {
           regressions.push({
             role,
@@ -501,6 +507,7 @@ export class EvalService implements OnModuleInit {
             score,
             baseline: baseline!.score,
             changePct: cmp.changePct!,
+            scoreId: inserted!.id,
           });
         }
       }
@@ -531,6 +538,14 @@ export class EvalService implements OnModuleInit {
       this.log.warn(
         `REGRESSION ${run.suite} ${r.role} ${r.model}: ${r.baseline} -> ${r.score} (${r.changePct}%)`,
       );
+      await this.notifications.notify({
+        orgId: run.orgId,
+        kind: "eval_regression",
+        title: `Evaluation regression: ${run.suite}`,
+        body: `${r.role} on ${r.model} scored ${Math.round(r.score * 100)}%, down from ${Math.round(r.baseline * 100)}% (${r.changePct}%). Check the cases before relying on this model for the role.`,
+        link: `/orgs/${run.orgId}/evals/${run.id}`,
+        subject: { type: "eval_score", id: r.scoreId },
+      });
     }
   }
 
