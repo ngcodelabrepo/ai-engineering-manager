@@ -110,7 +110,13 @@ export class SandboxSession {
   /** Runs a command in /workspace as the sandbox user. A timeout kills the whole sandbox. */
   async exec(
     command: string[],
-    opts: { timeoutMs?: number; outputBytes?: number; cwd?: string } = {},
+    opts: {
+      timeoutMs?: number;
+      outputBytes?: number;
+      cwd?: string;
+      /** Called with output as it arrives (stdout and stderr interleaved), for live logs. */
+      onOutput?: (text: string) => void;
+    } = {},
   ): Promise<ExecResult> {
     if (this.dead) throw new Error("this sandbox was killed (an earlier command timed out)");
     if (!command.length) throw new Error("command is required");
@@ -135,7 +141,11 @@ export class SandboxSession {
       {},
       0,
     );
-    const output = collectOutput(stream, opts.outputBytes ?? SANDBOX_DEFAULTS.outputBytes);
+    const output = collectOutput(
+      stream,
+      opts.outputBytes ?? SANDBOX_DEFAULTS.outputBytes,
+      opts.onOutput,
+    );
     let timedOut = false;
     const timer = new Promise<"timeout">((r) => setTimeout(() => r("timeout"), timeoutMs).unref());
     if ((await Promise.race([output.then(() => "done" as const), timer])) === "timeout") {
@@ -450,11 +460,22 @@ async function waitForListening(docker: DockerClient, id: string): Promise<void>
 }
 
 /** Reads a command's multiplexed output, keeping at most `cap` bytes per stream. */
-async function collectOutput(res: AsyncIterable<unknown>, cap: number) {
+async function collectOutput(
+  res: AsyncIterable<unknown>,
+  cap: number,
+  onOutput?: (text: string) => void,
+) {
   const kept = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
   const size = { stdout: 0, stderr: 0 };
   let truncated = false;
   const demux = new LogDemuxer((stream, data) => {
+    if (onOutput) {
+      try {
+        onOutput(data.toString("utf8"));
+      } catch {
+        // a broken listener never breaks the command
+      }
+    }
     const room = cap - size[stream];
     if (room <= 0) {
       truncated = true;

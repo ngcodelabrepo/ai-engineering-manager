@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { tickets } from "../planning/planning.schema.js";
+import { ticketRuns } from "./execution.schema.js";
 import { DockerClient } from "../sandbox/docker.js";
 import { SandboxRunner } from "../sandbox/runner.js";
 import { FakeGitHub } from "../test/fake-github.js";
@@ -39,6 +40,7 @@ describe.skipIf(Boolean(problem))("ticket run in a sandbox (scripted agent)", ()
     allowHosts: [],
     maxTurns: 10,
     timeouts: { prepareMs: 120_000, agentMs: 120_000, testMs: 120_000, pushMs: 120_000 },
+    liveLogMs: 50,
   };
   let app: Awaited<ReturnType<typeof startTestApp>>;
   let t: Awaited<ReturnType<typeof projectWithPlan>>;
@@ -74,7 +76,24 @@ describe.skipIf(Boolean(problem))("ticket run in a sandbox (scripted agent)", ()
 
   it("clones, changes, tests, pushes an ai/ branch and opens a pull request", async () => {
     const mainBefore = gh.ref(REPO, "refs/heads/main");
-    const r = await run("T-1");
+    // MA-15: the log is written while the run works, not only at the end.
+    const seenWhileActive: string[] = [];
+    const poll = setInterval(() => {
+      void app.db
+        .select({ status: ticketRuns.status, log: ticketRuns.log })
+        .from(ticketRuns)
+        .then((rows) => {
+          for (const row of rows) {
+            if (row.log && ["implementing", "verifying", "pushing"].includes(row.status)) {
+              seenWhileActive.push(row.log);
+            }
+          }
+        });
+    }, 20);
+    const r = await run("T-1").finally(() => clearInterval(poll));
+    expect(seenWhileActive.length, "no log seen while the run was active").toBeGreaterThan(0);
+    expect(r.log).toContain("$ agent-runner implement");
+    expect(r.log).toMatch(/\$ npm test\n[\s\S]*pass 1[\s\S]*\(exit 0\)/);
     expect(r.error ?? null, r.log).toBeNull();
     expect(r).toMatchObject({
       status: "pr_opened",

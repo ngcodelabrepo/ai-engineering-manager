@@ -14,6 +14,8 @@ export interface ExecutionConfig {
   /** Agent turns per run (each turn is one model call). */
   maxTurns: number;
   timeouts: { prepareMs: number; agentMs: number; testMs: number; pushMs: number };
+  /** How often a working run's log is written for the live view (default 1000 ms). */
+  liveLogMs?: number;
 }
 
 export function executionConfigFromEnv(

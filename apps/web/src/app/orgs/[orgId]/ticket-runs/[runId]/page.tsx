@@ -10,6 +10,7 @@ import {
 } from "../../../../../lib/api";
 import { MergeDecision } from "../../../../merge-buttons";
 import { CommentActions, RequestReviewButton } from "./review";
+import { LiveRunLog } from "../../../../live-log";
 import { RefreshWhileGenerating } from "../../../../refresh";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +62,8 @@ export default async function TicketRunPage({
   return (
     <>
       <p>
-        <Link href={`/orgs/${orgId}/plans/${run.ticket.planId}`}>← Back to plan</Link>
+        <Link href={`/orgs/${orgId}/plans/${run.ticket.planId}`}>← Back to plan</Link> ·{" "}
+        <Link href={`/orgs/${orgId}/tickets/${run.ticketId}`}>Ticket trace</Link>
       </p>
       <h1>
         {run.ticket.key}: {run.ticket.title}
@@ -290,12 +292,19 @@ export default async function TicketRunPage({
           {run.testOutput && <pre className="adr">{run.testOutput}</pre>}
         </section>
       )}
-      {run.log && (
+      {(run.log || !finished) && (
         <section className="card">
-          <details>
-            <summary>Run log</summary>
-            <pre className="adr">{run.log}</pre>
-          </details>
+          {finished ? (
+            <details>
+              <summary>Run log</summary>
+              <pre className="adr log">{run.log}</pre>
+            </details>
+          ) : (
+            <>
+              <h2>Live log</h2>
+              <LiveRunLog orgId={orgId} runId={run.id} initialLog={run.log ?? ""} active />
+            </>
+          )}
         </section>
       )}
     </>

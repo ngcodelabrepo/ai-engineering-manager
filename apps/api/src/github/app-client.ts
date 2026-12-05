@@ -63,6 +63,12 @@ export interface PullRequestState {
   headRef: string;
   baseRef: string;
 }
+export interface PullRequestCommit {
+  sha: string;
+  message: string;
+  author: string;
+  date: string;
+}
 export interface MergeInput {
   /** Merge only if the PR head is still exactly this commit (GitHub checks it). */
   sha: string;
@@ -114,6 +120,8 @@ export interface GitHubApp {
   ): Promise<void>;
   /** A pull request's live state. */
   getPullRequest(repo: RepoRef, number: number): Promise<PullRequestState>;
+  /** A pull request's commits, oldest first (GitHub returns at most 250). */
+  listPullRequestCommits(repo: RepoRef, number: number): Promise<PullRequestCommit[]>;
   /**
    * Merges through GitHub's own merge API, so branch protection and required checks apply.
    * There is no admin override: the App has no administration permission and never asks for it.
@@ -175,6 +183,9 @@ export class UnconfiguredGitHubApp implements GitHubApp {
     return Promise.reject(new GitHubNotConfigured());
   }
   getPullRequest(): Promise<PullRequestState> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  listPullRequestCommits(): Promise<PullRequestCommit[]> {
     return Promise.reject(new GitHubNotConfigured());
   }
   mergePullRequest(): Promise<{ sha: string }> {
@@ -410,6 +421,26 @@ export class GitHubAppClient implements GitHubApp {
         ...(status.targetUrl ? { target_url: status.targetUrl } : {}),
       },
     });
+  }
+
+  async listPullRequestCommits(repo: RepoRef, number: number): Promise<PullRequestCommit[]> {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      pull_requests: "read",
+      metadata: "read",
+    });
+    const rows = await this.request<
+      {
+        sha: string;
+        commit: { message: string; author: { name: string; date: string } | null };
+        author: { login: string } | null;
+      }[]
+    >(`/repos/${repo.fullName}/pulls/${number}/commits?per_page=100`, { token });
+    return rows.map((c) => ({
+      sha: c.sha,
+      message: c.commit.message,
+      author: c.author?.login ?? c.commit.author?.name ?? "",
+      date: c.commit.author?.date ?? "",
+    }));
   }
 
   async getPullRequest(repo: RepoRef, number: number): Promise<PullRequestState> {
