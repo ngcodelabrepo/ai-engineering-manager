@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { qaRunId } from "./steps.js";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { AllocationService } from "../allocation/allocation.service.js";
 import { AuditService } from "../audit/audit.service.js";
@@ -208,7 +209,8 @@ export class ExecutionService {
         calls: sql<number>`count(*) filter (where ${modelInvocations.status} = 'completed')::int`,
       })
       .from(modelInvocations)
-      .where(eq(modelInvocations.runId, runId));
+      // The run's own calls and its QA agent's (MB-4).
+      .where(inArray(modelInvocations.runId, [runId, qaRunId(runId)]));
     const [ticket] = await this.db
       .select({ key: tickets.key, title: tickets.title, planId: tickets.planId })
       .from(tickets)

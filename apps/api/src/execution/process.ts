@@ -12,7 +12,7 @@ export interface TicketRunActivities {
   fixCycle(args: {
     input: TicketRunInput;
     cycle: number;
-    trigger: "review" | "ci";
+    trigger: "review" | "qa" | "ci";
   }): Promise<string>;
   escalate(args: { input: TicketRunInput; reason: string }): Promise<void>;
 }

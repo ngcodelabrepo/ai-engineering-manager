@@ -103,4 +103,17 @@ export interface FixTask {
   reviewSummary: string | null;
   /** Why the previous fix cycle failed, if it did. */
   previousFailure: string | null;
+  /** MB-4: the QA agent's tests fail; the implementation should be fixed to pass them. */
+  qaFailure?: { command: string; output: string; files: string[] } | null;
 }
+
+/** The gateway run id of a ticket run's QA agent: its own per-run cap, the same ticket cap. */
+export const qaRunId = (ticketRunId: string) => `${ticketRunId}:qa`;
+
+/**
+ * Test files only: what the QA agent may add or change. Kept in step with TEST_PATH in
+ * infra/sandbox/agent-runner.mjs; the platform checks the QA commit against it as well.
+ */
+export const TEST_PATH =
+  /(^|\/)(test|tests|__tests__|spec|specs)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|dart)$|(^|\/)test_[^/]*\.py$/;
+export const isTestPath = (path: string) => TEST_PATH.test(path);

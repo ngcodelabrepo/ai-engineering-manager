@@ -273,6 +273,12 @@ export interface TicketRun {
   testCommand: string | null;
   testExitCode: number | null;
   testOutput: string | null;
+  qaStatus: "passed" | "failed" | "error" | null;
+  qaExitCode: number | null;
+  qaFiles: string[] | null;
+  qaSummary: string | null;
+  qaModel: string | null;
+  qaOutput: string | null;
   changedFiles: string[] | null;
   agentSummary: string | null;
   log: string | null;
@@ -450,7 +456,14 @@ export interface TraceRun {
   escalation: string | null;
   createdAt: string;
   completedAt: string | null;
-  cost: { implementationUsd: number; reviewUsd: number };
+  cost: { implementationUsd: number; qaUsd: number; reviewUsd: number };
+  qa: {
+    status: "passed" | "failed" | "error" | null;
+    exitCode: number | null;
+    files: string[];
+    summary: string | null;
+    model: string | null;
+  };
   commits: { sha: string; message: string; author: string; date: string }[] | null;
   commitsError: string | null;
   fixCycles: {
@@ -511,6 +524,7 @@ export interface TicketTrace {
   costs: {
     totalUsd: number;
     implementationUsd: number;
+    qaUsd: number;
     reviewUsd: number;
     otherUsd: number;
     calls: number;

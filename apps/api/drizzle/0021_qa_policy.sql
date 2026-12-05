@@ -1,0 +1,1 @@
+ALTER TABLE "review"."gate_policies" ADD COLUMN "qa" text DEFAULT 'required' NOT NULL;
