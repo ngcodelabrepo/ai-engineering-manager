@@ -41,6 +41,7 @@ export async function startTestApp(
     | "sandbox"
     | "execution"
     | "evalExecutor"
+    | "mailer"
   > = {},
   options: { listenHost?: string } = {},
 ) {

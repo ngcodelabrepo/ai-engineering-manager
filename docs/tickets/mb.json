@@ -1,0 +1,93 @@
+{
+  "milestone": "MB Trust and reach",
+  "description": "Measure and raise quality (reviewer evals, QA agent), see what is happening and what it costs (notifications, cost dashboard), approve from the phone, and let low-risk tickets merge on their own under strict, audited rules",
+  "tickets": [
+    {
+      "id": "MB-1",
+      "title": "Notifications: in-app inbox and email for approvals, escalations, regressions and failed runs",
+      "size": "M",
+      "depends": [],
+      "acceptance": [
+        "Each event type (merge approval needed, ticket escalated, eval regression, run failed, budget threshold) creates a notification for the members whose role can act on it",
+        "Email is sent through SMTP when configured (Mailpit locally); no secrets or customer code in notification bodies",
+        "Per-user preferences per event type and channel; inbox with unread count and mark-as-read in the web"
+      ]
+    },
+    {
+      "id": "MB-2",
+      "title": "Cost dashboard and budget alerts",
+      "size": "M",
+      "depends": ["MB-1"],
+      "acceptance": [
+        "Spend this month against the monthly cap, broken down by project, role, model and day",
+        "Notifications at 80% and 100% of the monthly cap, once per month each",
+        "Totals match the gateway's model_invocations to the cent"
+      ]
+    },
+    {
+      "id": "MB-3",
+      "title": "Reviewer evaluation suite: pull requests with planted defects",
+      "size": "M",
+      "depends": [],
+      "acceptance": [
+        "Cases are known changes on the sample repository, some with planted defects and some clean",
+        "Reviewer scored on blocking defects found (recall) and false blocking comments on clean changes, stored per role and model",
+        "Same regression alert as MA-14 (drop of more than 10%)"
+      ]
+    },
+    {
+      "id": "MB-4",
+      "title": "QA agent role: tests written against the acceptance criteria before review",
+      "size": "M",
+      "depends": [],
+      "acceptance": [
+        "After implementation, a QA agent (a different configuration from the implementer) adds tests for each acceptance criterion on the same branch, in the sandbox",
+        "New quality gate: the QA tests pass; failures feed the fix loop like review findings",
+        "Spend counted per run and ticket within the existing caps; scripted mode when model calls are off"
+      ]
+    },
+    {
+      "id": "MB-5",
+      "title": "Mobile app: Auth0 sign-in, organisations and API client",
+      "size": "M",
+      "depends": [],
+      "acceptance": [
+        "Sign-in with Auth0 (PKCE), tokens in secure storage, sign-out",
+        "Lists the user's organisations and projects from the API",
+        "Runs on Android and iOS; widget and integration tests in CI"
+      ]
+    },
+    {
+      "id": "MB-6",
+      "title": "Mobile app: approvals and alerts with MFA step-up",
+      "size": "M",
+      "depends": ["MB-1", "MB-5"],
+      "acceptance": [
+        "Pending merge approvals and the notification inbox in the app",
+        "Approve or reject (note required) with MFA step-up; same server checks as the web",
+        "Shows gates, review summary and the ticket trace before deciding"
+      ]
+    },
+    {
+      "id": "MB-7",
+      "title": "Change risk classification",
+      "size": "S",
+      "depends": [],
+      "acceptance": [
+        "Each pull request gets a risk level from what it touches (migrations, auth, CI and infrastructure, dependencies, size) and the ticket's complexity",
+        "Rules configurable per project; level and reasons shown on the run page and the trace"
+      ]
+    },
+    {
+      "id": "MB-8",
+      "title": "Autonomous mode: auto-merge low-risk changes under policy",
+      "size": "M",
+      "depends": ["MB-1", "MB-7"],
+      "acceptance": [
+        "Auto-merges only when every gate is green, the risk is low, nothing was waived, and the role and model have a recent evaluation score at or above the project's threshold",
+        "Daily auto-merge limit and a kill switch; turning the mode on needs the owner with MFA",
+        "Never bypasses branch protection; every auto-merge is audited and notified; anything else falls back to human approval"
+      ]
+    }
+  ]
+}

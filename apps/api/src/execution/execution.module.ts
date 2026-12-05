@@ -1,3 +1,4 @@
+import { NotificationsModule } from "../notifications/notifications.module.js";
 import { Module } from "@nestjs/common";
 import type { Client } from "@temporalio/client";
 import { TEMPORAL_CLIENT } from "../core.module.js";
@@ -12,7 +13,7 @@ import { InProcessTicketRunner, TemporalTicketRunner, TICKET_RUNNER } from "./ru
 
 /** Ticket runs: agents implementing tickets in sandboxes and opening pull requests. */
 @Module({
-  imports: [GatewayModule, GitHubModule, ModelsModule, ReviewModule],
+  imports: [GatewayModule, GitHubModule, ModelsModule, ReviewModule, NotificationsModule],
   controllers: [ExecutionController],
   providers: [
     ExecutionService,

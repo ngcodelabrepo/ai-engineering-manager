@@ -15,6 +15,8 @@ import { GITHUB_TOKENS, GitHubTokens } from "./github/github-tokens.js";
 import { EXECUTION_CONFIG, SANDBOX_RUNNER, type ExecutionConfig } from "./execution/config.js";
 import { SandboxRunner } from "./sandbox/runner.js";
 import { EVAL_EXECUTOR, type EvalCaseExecutor } from "./eval/executor.js";
+import { MAILER, NoMailer, type Mailer } from "./notifications/mailer.js";
+import { WEB_BASE_URL } from "./notifications/notifications.service.js";
 
 /** Webhook secret configured on the GitHub App (null: webhooks are refused). */
 export const GITHUB_WEBHOOK_SECRET = Symbol("GITHUB_WEBHOOK_SECRET");
@@ -46,6 +48,10 @@ export interface CoreDeps {
   execution?: ExecutionConfig;
   /** Evaluation case executor; tests replace the real one (ticket runs). */
   evalExecutor?: EvalCaseExecutor;
+  /** Sends notification email; without it the inbox works and email is skipped. */
+  mailer?: Mailer;
+  /** The web app's address, for links in email (APP_BASE_URL). */
+  webBaseUrl?: string;
 }
 
 const notConfigured = () => Promise.reject(new Error("object storage is not configured"));
@@ -80,6 +86,8 @@ export class CoreModule {
         },
         { provide: GITHUB_WEBHOOK_SECRET, useValue: deps.githubWebhookSecret ?? null },
         { provide: EVAL_EXECUTOR, useValue: deps.evalExecutor ?? null },
+        { provide: MAILER, useValue: deps.mailer ?? new NoMailer() },
+        { provide: WEB_BASE_URL, useValue: deps.webBaseUrl ?? "http://localhost:3000" },
         { provide: SANDBOX_RUNNER, useValue: deps.sandbox ?? new SandboxRunner() },
         {
           provide: EXECUTION_CONFIG,
@@ -110,6 +118,8 @@ export class CoreModule {
         SANDBOX_RUNNER,
         EXECUTION_CONFIG,
         EVAL_EXECUTOR,
+        MAILER,
+        WEB_BASE_URL,
       ],
     };
   }

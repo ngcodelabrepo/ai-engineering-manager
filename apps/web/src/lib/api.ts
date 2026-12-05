@@ -515,3 +515,20 @@ export interface TicketTrace {
   runs: TraceRun[];
   timeline: { at: string; action: string; actor: string }[];
 }
+
+export interface NotificationItem {
+  id: string;
+  orgId: string;
+  orgName: string;
+  kind: string;
+  title: string;
+  body: string;
+  link: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationPreferences {
+  emailConfigured: boolean;
+  kinds: { kind: string; label: string; inApp: boolean; email: boolean; custom: boolean }[];
+}

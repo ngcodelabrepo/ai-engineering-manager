@@ -34,6 +34,13 @@ services:
       timeout: 5s
       retries: 20
 
+  mailpit:
+    # Local mail catcher for notification email (MB-1): SMTP on :1025, inbox UI on :8025.
+    image: axllent/mailpit:v1.29
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
   temporal:
     # Temporal dev server: single process, SQLite persisted to a volume, Web UI on :8233.
     image: temporalio/temporal:latest
