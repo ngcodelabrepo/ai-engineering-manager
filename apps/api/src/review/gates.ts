@@ -17,6 +17,8 @@ export interface GatePolicy {
   ignoredChecks: string[];
   /** Fix cycles before escalating to a person (0-10; 0 escalates at once). */
   maxFixCycles: number;
+  /** MB-4: a QA agent writes tests for the acceptance criteria, and they must pass. */
+  qa: "required" | "off";
 }
 
 export const DEFAULT_POLICY: GatePolicy = {
@@ -24,6 +26,7 @@ export const DEFAULT_POLICY: GatePolicy = {
   ciChecks: "required",
   ignoredChecks: [],
   maxFixCycles: 3,
+  qa: "required",
 };
 
 /** Applies the floors to a requested policy. */
@@ -44,6 +47,7 @@ export function normalisePolicy(p: Partial<GatePolicy>): GatePolicy {
     maxFixCycles: Number.isInteger(p.maxFixCycles)
       ? Math.min(10, Math.max(0, p.maxFixCycles!))
       : DEFAULT_POLICY.maxFixCycles,
+    qa: p.qa === "off" ? "off" : "required",
   };
 }
 
@@ -83,6 +87,47 @@ export function testsGate(exitCode: number | null, command: string | null): Gate
       ? `${command}: ${exitCode === null ? "not run" : `exit ${exitCode}`}`
       : "not run",
   };
+}
+
+/** MB-4: the QA agent's tests for the acceptance criteria. */
+export function qaGate(
+  run: {
+    qaStatus: string | null;
+    qaExitCode: number | null;
+    qaFiles: string[] | null;
+    qaSummary: string | null;
+  },
+  policy: GatePolicy,
+): Gate {
+  const files = run.qaFiles?.length ?? 0;
+  const base = {
+    key: "qa",
+    label: "QA tests (acceptance criteria)",
+    critical: policy.qa === "required",
+    source: "platform" as const,
+  };
+  if (policy.qa === "off")
+    return { ...base, status: "skipped", summary: "QA is switched off for this project" };
+  switch (run.qaStatus) {
+    case "passed":
+      return {
+        ...base,
+        status: "passed",
+        summary: files
+          ? `${files} test file(s) added; all tests pass`
+          : "no new tests were needed; all tests pass",
+      };
+    case "failed":
+      return { ...base, status: "failed", summary: `QA's tests fail (exit ${run.qaExitCode})` };
+    case "error":
+      return {
+        ...base,
+        status: "failed",
+        summary: `QA could not write tests: ${run.qaSummary ?? "unknown"}`,
+      };
+    default:
+      return { ...base, status: "skipped", summary: "QA did not run for this run" };
+  }
 }
 
 /** One gate per CI check on the commit (latest run of each), or one pending gate if unreadable. */

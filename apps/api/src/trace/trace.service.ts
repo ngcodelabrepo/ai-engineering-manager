@@ -11,6 +11,7 @@ import {
 } from "../execution/execution.schema.js";
 import { modelInvocations } from "../gateway/gateway.schema.js";
 import type { PullRequestCommit } from "../github/app-client.js";
+import { qaRunId } from "../execution/steps.js";
 import { GitHubService } from "../github/github.service.js";
 import { mergeRequests } from "../merge/merge.schema.js";
 import { plans, tickets } from "../planning/planning.schema.js";
@@ -104,6 +105,7 @@ export class TraceService {
     }
     const total = round(calls.reduce((s, c) => s + Number(c.usd), 0));
     const implementation = spent(runIds);
+    const qa = spent(runIds.map(qaRunId));
     const review = spent(reviewRows.map((r) => r.agentRunId));
 
     const repo = await this.github.repoRef(orgId, projectId);
@@ -144,8 +146,16 @@ export class TraceService {
           createdAt: run.createdAt,
           startedAt: run.startedAt,
           completedAt: run.completedAt,
+          qa: {
+            status: run.qaStatus,
+            exitCode: run.qaExitCode,
+            files: run.qaFiles ?? [],
+            summary: run.qaSummary,
+            model: run.qaModel,
+          },
           cost: {
             implementationUsd: spent([run.id]),
+            qaUsd: spent([qaRunId(run.id)]),
             reviewUsd: spent(runReviews.map((r) => r.agentRunId)),
           },
           ...(await commitsOf(run)),
@@ -222,7 +232,8 @@ export class TraceService {
         totalUsd: total,
         implementationUsd: implementation,
         reviewUsd: review,
-        otherUsd: round(total - implementation - review),
+        qaUsd: qa,
+        otherUsd: round(total - implementation - review - qa),
         calls: calls.reduce((s, c) => s + Number(c.calls), 0),
         inputTokens: calls.reduce((s, c) => s + Number(c.inputTokens), 0),
         outputTokens: calls.reduce((s, c) => s + Number(c.outputTokens), 0),

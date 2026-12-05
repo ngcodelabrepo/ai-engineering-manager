@@ -292,6 +292,44 @@ export default async function TicketRunPage({
           {run.testOutput && <pre className="adr">{run.testOutput}</pre>}
         </section>
       )}
+      {run.qaStatus && (
+        <section className="card" aria-label="QA">
+          <h2>
+            QA tests{" "}
+            <span className="tag" data-testid="qa-status">
+              {run.qaStatus}
+            </span>
+          </h2>
+          <p className="empty">
+            Written by a separate QA agent
+            {run.qaModel && (
+              <>
+                {" "}
+                (<code>{run.qaModel}</code>)
+              </>
+            )}{" "}
+            for the acceptance criteria; only test files are kept.
+          </p>
+          {run.qaFiles && run.qaFiles.length > 0 ? (
+            <ul>
+              {run.qaFiles.map((f) => (
+                <li key={f}>
+                  <code>{f}</code>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">No new test files.</p>
+          )}
+          {run.qaSummary && (
+            <details>
+              <summary>QA summary</summary>
+              <pre className="adr">{run.qaSummary}</pre>
+            </details>
+          )}
+          {run.qaStatus === "failed" && run.qaOutput && <pre className="adr">{run.qaOutput}</pre>}
+        </section>
+      )}
       {(run.log || !finished) && (
         <section className="card">
           {finished ? (

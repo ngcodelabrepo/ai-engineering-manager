@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  qaGate,
   ciGates,
   commentableLines,
   DEFAULT_POLICY,
@@ -92,6 +93,7 @@ describe("merge policy", () => {
       ciChecks: "advisory",
       ignoredChecks: ["flaky"],
       maxFixCycles: 3,
+      qa: "required",
     });
     expect(normalisePolicy({ maxFixCycles: 99 }).maxFixCycles).toBe(10);
     expect(normalisePolicy({ maxFixCycles: -1 }).maxFixCycles).toBe(0);
@@ -158,5 +160,43 @@ describe("review freshness", () => {
       summary: expect.stringMatching(/New commits since round 1/),
     });
     expect(readiness([testsGate(0, "t"), g]).ready).toBe(false);
+  });
+});
+
+describe("QA gate (MB-4)", () => {
+  const run = (o: Partial<Parameters<typeof qaGate>[0]> = {}) => ({
+    qaStatus: null,
+    qaExitCode: null,
+    qaFiles: null,
+    qaSummary: null,
+    ...o,
+  });
+  const required = normalisePolicy({});
+  it("is required by default and passes, fails or reports an error", () => {
+    expect(required.qa).toBe("required");
+    expect(
+      qaGate(run({ qaStatus: "passed", qaExitCode: 0, qaFiles: ["test/a.test.js"] }), required),
+    ).toMatchObject({
+      key: "qa",
+      status: "passed",
+      critical: true,
+      summary: "1 test file(s) added; all tests pass",
+    });
+    expect(qaGate(run({ qaStatus: "failed", qaExitCode: 1 }), required)).toMatchObject({
+      status: "failed",
+      summary: "QA's tests fail (exit 1)",
+    });
+    expect(qaGate(run({ qaStatus: "error", qaSummary: "Agent stopped" }), required)).toMatchObject({
+      status: "failed",
+      summary: "QA could not write tests: Agent stopped",
+    });
+  });
+  it("is skipped for runs without QA and when switched off", () => {
+    expect(qaGate(run(), required).status).toBe("skipped");
+    const off = normalisePolicy({ qa: "off" });
+    expect(qaGate(run({ qaStatus: "failed", qaExitCode: 1 }), off)).toMatchObject({
+      status: "skipped",
+      critical: false,
+    });
   });
 });

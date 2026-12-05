@@ -62,8 +62,8 @@ export default async function TicketTracePage({
         <p>
           <strong data-testid="cost-total">{usd(costs.totalUsd)}</strong> in {costs.calls} model
           calls ({costs.inputTokens.toLocaleString()} input / {costs.outputTokens.toLocaleString()}{" "}
-          output tokens): implementation {usd(costs.implementationUsd)}, review{" "}
-          {usd(costs.reviewUsd)}
+          output tokens): implementation {usd(costs.implementationUsd)}, QA {usd(costs.qaUsd)},
+          review {usd(costs.reviewUsd)}
           {costs.otherUsd > 0 && <>, other {usd(costs.otherUsd)}</>}.
         </p>
         {costs.byModel.length > 0 && (
@@ -116,7 +116,8 @@ function RunSection({ orgId, run }: { orgId: string; run: TraceRun }) {
       <p className="empty">
         {run.mode === "scripted" ? "scripted (model calls off)" : <code>{run.model}</code>}
         {run.effort && <> · effort {run.effort}</>} · started {when(run.createdAt)} · implementation{" "}
-        {usd(run.cost.implementationUsd)} · review {usd(run.cost.reviewUsd)} ·{" "}
+        {usd(run.cost.implementationUsd)} · QA {usd(run.cost.qaUsd)} · review{" "}
+        {usd(run.cost.reviewUsd)} ·{" "}
         <Link href={`/orgs/${orgId}/ticket-runs/${run.id}`}>gates and details</Link>
       </p>
       <p>
@@ -141,6 +142,14 @@ function RunSection({ orgId, run }: { orgId: string; run: TraceRun }) {
       </p>
       {run.error && <p className="error">{run.error}</p>}
       {run.escalation && <pre className="adr">{run.escalation}</pre>}
+      {run.qa.status && (
+        <p>
+          QA tests: <span className="tag">{run.qa.status}</span>{" "}
+          <span className="empty">
+            {run.qa.files.length} test file(s){run.qa.model && <> by {run.qa.model}</>}
+          </span>
+        </p>
+      )}
 
       {run.prNumber && (
         <>

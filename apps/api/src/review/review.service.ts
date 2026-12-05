@@ -26,6 +26,7 @@ import {
   normalisePolicy,
   readiness,
   reviewGate,
+  qaGate,
   testsGate,
   type Gate,
   type GatePolicy,
@@ -120,6 +121,7 @@ export class ReviewService implements OnModuleInit {
           ciChecks: row.ciChecks as GatePolicy["ciChecks"],
           ignoredChecks: row.ignoredChecks,
           maxFixCycles: row.maxFixCycles,
+          qa: row.qa as GatePolicy["qa"],
         })
       : DEFAULT_POLICY;
   }
@@ -387,7 +389,7 @@ export class ReviewService implements OnModuleInit {
   /** Recomputes and stores every gate; publishes the commit status. */
   async refreshGates(run: TicketRunRow) {
     const policy = await this.policy(run.projectId);
-    const gates: Gate[] = [testsGate(run.testExitCode, run.testCommand)];
+    const gates: Gate[] = [testsGate(run.testExitCode, run.testCommand), qaGate(run, policy)];
 
     const repo = await this.github.repoRef(run.orgId, run.projectId);
     if (repo && run.headSha) {

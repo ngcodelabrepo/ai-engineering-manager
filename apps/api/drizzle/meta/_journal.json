@@ -141,6 +141,20 @@
       "when": 1796488133291,
       "tag": "0019_reviewer_evals",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796489624457,
+      "tag": "0020_qa_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796489637304,
+      "tag": "0021_qa_policy",
+      "breakpoints": true
     }
   ]
 }

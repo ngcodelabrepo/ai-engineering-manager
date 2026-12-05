@@ -105,6 +105,10 @@ describe.skipIf(Boolean(problem))("ticket run in a sandbox (scripted agent)", ()
       costUsd: 0,
     });
     expect(r.branch).toMatch(/^ai\/t-1\//);
+    // MB-4: QA ran after the implementation (scripted: no tests invented) and the suite passed again.
+    expect(r).toMatchObject({ qaStatus: "passed", qaExitCode: 0, qaFiles: [] });
+    expect(r.qaModel).toMatch(/^anthropic\//);
+    expect(r.log).toContain("--- QA: tests for the acceptance criteria ---");
     expect(r.testOutput).toMatch(/pass 1/);
 
     const pr = gh.pulls[0]!;

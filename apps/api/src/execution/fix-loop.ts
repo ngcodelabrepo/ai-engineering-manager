@@ -5,8 +5,10 @@
 
 export type NextStep =
   | { action: "done"; reason: string }
-  | { action: "fix"; cycle: number; trigger: "review" | "ci" }
+  | { action: "fix"; cycle: number; trigger: FixTrigger }
   | { action: "escalate"; reason: string };
+
+export type FixTrigger = "review" | "qa" | "ci";
 
 export interface LoopFacts {
   runOpen: boolean;
@@ -20,6 +22,8 @@ export interface LoopFacts {
   blockingComments: number;
   /** Failed critical CI checks on the PR head. */
   failedChecks: number;
+  /** MB-4: the QA agent's tests fail ("failed"), or it could not write them ("error"). */
+  qa?: "failed" | "error" | null;
   cyclesDone: number;
   maxCycles: number;
   /** False when real credits are in use and the ticket's budget is spent. */
@@ -43,7 +47,12 @@ export function decideNext(f: LoopFacts): NextStep {
       reason: "the reviewer rejected the change: a new implementation is needed",
     };
   }
-  const trigger = f.blockingComments > 0 ? "review" : f.failedChecks > 0 ? "ci" : null;
+  if (f.qa === "error") {
+    return { action: "escalate", reason: "the QA agent could not write tests for this ticket" };
+  }
+  // Review findings first (they may also explain failing tests), then QA's tests, then CI.
+  const trigger: FixTrigger | null =
+    f.blockingComments > 0 ? "review" : f.qa === "failed" ? "qa" : f.failedChecks > 0 ? "ci" : null;
   if (!trigger) return { action: "done", reason: "waiting for CI checks to finish" };
   if (f.cyclesDone >= f.maxCycles) {
     return {

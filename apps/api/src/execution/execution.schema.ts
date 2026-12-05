@@ -64,6 +64,18 @@ export const ticketRuns = executionSchema.table(
     /** Last part of the test output (capped). */
     testOutput: text("test_output"),
     changedFiles: text("changed_files").array(),
+    /**
+     * QA (MB-4): a QA agent adds tests for the acceptance criteria, then the platform runs the
+     * whole test command again. "passed" / "failed" (those tests), "error" (the QA agent could
+     * not write them), null when QA did not run (switched off, or a run from before MB-4).
+     */
+    qaStatus: text("qa_status"),
+    qaExitCode: integer("qa_exit_code"),
+    qaFiles: text("qa_files").array(),
+    qaSummary: text("qa_summary"),
+    qaModel: text("qa_model"),
+    /** Last part of the test output after QA's tests were added (capped). */
+    qaOutput: text("qa_output"),
     agentSummary: text("agent_summary"),
     /** Last part of the run's log: agent messages, tool calls, git output (capped). */
     log: text("log"),
@@ -89,7 +101,7 @@ export const ticketRuns = executionSchema.table(
 );
 
 /** Why a fix cycle ran. */
-export const fixTriggerEnum = executionSchema.enum("fix_trigger", ["review", "ci"]);
+export const fixTriggerEnum = executionSchema.enum("fix_trigger", ["review", "ci", "qa"]);
 export const fixStatusEnum = executionSchema.enum("fix_status", ["running", "pushed", "failed"]);
 
 /**

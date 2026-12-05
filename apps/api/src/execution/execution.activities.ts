@@ -17,7 +17,8 @@ import { fixCycles, ticketRuns, type TicketRunRow } from "./execution.schema.js"
 import { decideNext, escalationSummary, type NextStep } from "./fix-loop.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { LiveLog } from "./live-log.js";
-import { detectTestCommand, prBody, resultLine, tail } from "./steps.js";
+import { detectTestCommand, isTestPath, prBody, qaRunId, resultLine, tail } from "./steps.js";
+import { AllocationService } from "../allocation/allocation.service.js";
 
 export type { TicketRunInput } from "./types.js";
 import type { FixTask } from "./steps.js";
@@ -68,6 +69,7 @@ export class ExecutionActivitiesService {
     @Inject(ReviewService) private readonly review: ReviewService,
     @Inject(BUDGET_LIMITS) private readonly limits: BudgetLimits,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(AllocationService) private readonly allocations: AllocationService,
   ) {}
 
   private async update(id: string, values: Partial<typeof ticketRuns.$inferInsert>) {
@@ -128,6 +130,11 @@ export class ExecutionActivitiesService {
       });
       if (tests.timedOut) throw new RunFailure("the tests timed out", "timed_out");
       if (tests.exitCode !== 0) throw new RunFailure(`the tests failed (exit ${tests.exitCode})`);
+
+      // MB-4: independent QA writes tests for the acceptance criteria on the same branch.
+      if ((await this.review.policy(run.projectId)).qa === "required") {
+        await this.qaStep(run, ticket, session, testCommand, note, stream);
+      }
 
       await this.update(run.id, { status: "pushing" });
       const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note, stream);
@@ -202,6 +209,10 @@ export class ExecutionActivitiesService {
         : null,
       blockingComments: found.comments.length,
       failedChecks: found.failedChecks.length,
+      qa:
+        found.policy.qa === "required" && (run.qaStatus === "failed" || run.qaStatus === "error")
+          ? run.qaStatus
+          : null,
       cyclesDone: cycles.length,
       maxCycles: found.policy.maxFixCycles,
       budgetLeft: await this.budgetLeft(run),
@@ -216,7 +227,7 @@ export class ExecutionActivitiesService {
   async fixCycle(args: {
     input: TicketRunInput;
     cycle: number;
-    trigger: "review" | "ci";
+    trigger: "review" | "qa" | "ci";
   }): Promise<string> {
     const run = await this.load(args.input);
     const [existing] = await this.db
@@ -251,6 +262,14 @@ export class ExecutionActivitiesService {
       previousFailure:
         previous?.status === "failed"
           ? (previous.error ?? "the previous fix attempt failed")
+          : null,
+      qaFailure:
+        run.qaStatus === "failed"
+          ? {
+              command: run.testCommand ?? "",
+              output: tail(run.qaOutput ?? "", 6000),
+              files: run.qaFiles ?? [],
+            }
           : null,
     };
     const [row] = await this.db
@@ -326,6 +345,14 @@ export class ExecutionActivitiesService {
             headSha: head,
             testExitCode: tests.exitCode,
             testOutput: tail(tests.stdout + tests.stderr, 20_000),
+            // QA's tests are part of the suite that just passed.
+            ...(run.qaStatus === "failed" || run.qaStatus === "passed"
+              ? {
+                  qaStatus: "passed",
+                  qaExitCode: tests.exitCode,
+                  qaOutput: tail(tests.stdout + tests.stderr, 20_000),
+                }
+              : {}),
             changedFiles: [
               ...new Set([
                 ...(run.changedFiles ?? []),
@@ -413,7 +440,20 @@ export class ExecutionActivitiesService {
         line: c.line,
         body: c.body,
       })),
-      failedChecks: found.failedChecks.map((g) => ({ name: g.label, summary: g.summary })),
+      failedChecks: [
+        ...found.failedChecks.map((g) => ({ name: g.label, summary: g.summary })),
+        ...(run.qaStatus === "failed" || run.qaStatus === "error"
+          ? [
+              {
+                name: "QA tests (acceptance criteria)",
+                summary:
+                  run.qaStatus === "failed"
+                    ? `QA's tests fail (exit ${run.qaExitCode})`
+                    : `QA could not write tests: ${run.qaSummary ?? "unknown"}`,
+              },
+            ]
+          : []),
+      ],
       cycles: cycles.map(({ c, outcome }) => ({
         cycle: c.cycle,
         trigger: c.trigger,
@@ -478,6 +518,119 @@ export class ExecutionActivitiesService {
         and(eq(modelInvocations.orgId, run.orgId), eq(modelInvocations.ticketId, run.ticketId)),
       );
     return this.limits.perTicketUsd - Number(spent?.usd ?? 0) >= 0.05;
+  }
+
+  /**
+   * MB-4: a QA agent (its own instructions, model allocation and gateway token, so its own
+   * per-run cap within the ticket's) adds tests for the acceptance criteria; the platform keeps
+   * only test files, checks the commit, and runs the whole test command again. Failing QA tests
+   * do not stop the pull request: they are a finding for the fix loop, like a review comment.
+   */
+  private async qaStep(
+    run: TicketRunRow,
+    ticket: TicketRow,
+    session: SandboxSession,
+    testCommand: string,
+    note: (t: string) => void,
+    stream: (t: string) => void,
+  ) {
+    note("--- QA: tests for the acceptance criteria ---");
+    const alloc = await this.allocations.allocate(
+      run.orgId,
+      {
+        responsibility: "unit_test_generation",
+        complexity: ticket.complexity,
+        attempt: run.attempt,
+      },
+      { type: "ticket", id: run.ticketId },
+    );
+    const model = await this.models.getModel(alloc.model);
+    if (!model) {
+      await this.update(run.id, {
+        qaStatus: "error",
+        qaSummary: `model ${alloc.model} is not in the registry`,
+        qaModel: alloc.model,
+      });
+      return;
+    }
+    const token = await this.runTokens.mint(
+      {
+        orgId: run.orgId,
+        runId: qaRunId(run.id),
+        ticketId: run.ticketId,
+        models: [alloc.model, ...alloc.fallbacks],
+        effort: alloc.effort,
+      },
+      Math.ceil((this.config.timeouts.agentMs + this.config.timeouts.testMs) / 1000) + 600,
+    );
+    await session.writeSecret("qa-gateway-token", token);
+    const file = (await session.readFiles(".aiem/task.json")).get(".aiem/task.json");
+    const task = JSON.parse(file!.toString("utf8")) as Record<string, unknown>;
+    await session.writeFiles({
+      ".aiem/task.json": JSON.stringify({ ...task, qa: { model: model.modelId } }),
+    });
+
+    const r = await this.step(session, ["qa"], this.config.timeouts.agentMs, note, stream);
+    const files = (r.files as string[] | undefined) ?? [];
+    const dropped = (r.dropped as string[] | undefined) ?? [];
+    if (dropped.length) note(`QA changes outside test files were discarded: ${dropped.join(", ")}`);
+    if (!["tests_added", "no_tests"].includes(String(r.status))) {
+      await this.update(run.id, {
+        qaStatus: "error",
+        qaSummary: String(r.summary || r.message || r.status).slice(0, 4000),
+        qaModel: alloc.model,
+        qaFiles: files,
+      });
+      return;
+    }
+    // Defence in depth: the QA commit may touch test files only (hooks are not trusted).
+    if (files.length) {
+      const diff = await session.exec(
+        [
+          "git",
+          "-c",
+          "core.hooksPath=/dev/null",
+          "diff",
+          "--no-renames",
+          "--name-status",
+          "HEAD~1",
+          "HEAD",
+        ],
+        { cwd: "repo", timeoutMs: 30_000 },
+      );
+      const bad = diff.stdout
+        .split("\n")
+        .filter(Boolean)
+        .filter((l) => l.startsWith("D") || !isTestPath(l.slice(1).trim()));
+      if (diff.exitCode !== 0 || bad.length) {
+        await session.exec(["git", "reset", "-q", "--hard", "HEAD~1"], {
+          cwd: "repo",
+          timeoutMs: 30_000,
+        });
+        await this.update(run.id, {
+          qaStatus: "error",
+          qaSummary: `the QA commit changed files outside tests (${bad.join(", ") || "unreadable"}); it was removed`,
+          qaModel: alloc.model,
+        });
+        return;
+      }
+    }
+    note(`$ ${testCommand}`);
+    const tests = await session.exec(["sh", "-c", testCommand], {
+      cwd: "repo",
+      timeoutMs: this.config.timeouts.testMs,
+      outputBytes: 256 * 1024,
+      onOutput: stream,
+    });
+    note(`(exit ${tests.exitCode ?? "none"})`);
+    await this.update(run.id, {
+      qaStatus: tests.exitCode === 0 ? "passed" : "failed",
+      qaExitCode: tests.exitCode,
+      qaFiles: files,
+      qaSummary: String(r.summary ?? "").slice(0, 4000),
+      qaModel: alloc.model,
+      qaOutput: tail(tests.stdout + tests.stderr, 20_000),
+    });
   }
 
   /**

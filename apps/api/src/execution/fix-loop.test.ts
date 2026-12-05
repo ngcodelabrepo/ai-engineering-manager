@@ -37,6 +37,28 @@ describe("fix loop decisions", () => {
     });
   });
 
+  it("MB-4: fixes failing QA tests after review findings and before CI", () => {
+    const approved = { status: "completed" as const, outcome: "approved", error: null };
+    expect(
+      decideNext(facts({ blockingComments: 0, review: approved, qa: "failed", failedChecks: 1 })),
+    ).toEqual({
+      action: "fix",
+      cycle: 1,
+      trigger: "qa",
+    });
+    // Review findings still come first; the fix cycle is told about failing QA tests too.
+    expect(decideNext(facts({ qa: "failed" }))).toMatchObject({ trigger: "review" });
+    // QA that could not write tests is for a person, not the implementer.
+    expect(decideNext(facts({ blockingComments: 0, review: approved, qa: "error" }))).toEqual({
+      action: "escalate",
+      reason: "the QA agent could not write tests for this ticket",
+    });
+    // The limit applies to QA fixes as well.
+    expect(
+      decideNext(facts({ blockingComments: 0, review: approved, qa: "failed", cyclesDone: 3 })),
+    ).toMatchObject({ action: "escalate" });
+  });
+
   it("stops when the gates pass or only CI is still running", () => {
     expect(decideNext(facts({ ready: true }))).toMatchObject({ action: "done" });
     expect(decideNext(facts({ blockingComments: 0 }))).toMatchObject({

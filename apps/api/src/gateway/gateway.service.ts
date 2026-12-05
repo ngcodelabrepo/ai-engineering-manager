@@ -531,11 +531,16 @@ export class GatewayService {
     const projectExpr = sql<
       string | null
     >`coalesce(${ticketRuns.projectId}, ${agentRuns.projectId})`;
-    const roleExpr = sql<string>`coalesce(${tickets.assignedRole}, ${agentRoles.key}, 'unattributed')`;
+    // A ticket run's QA agent spends under "<ticket run id>:qa" (MB-4).
+    const roleExpr = sql<string>`case when ${modelInvocations.runId} like '%:qa' then 'qa_engineer'
+      else coalesce(${tickets.assignedRole}, ${agentRoles.key}, 'unattributed') end`;
     const attributed = await this.db
       .select({ projectId: projectExpr, role: roleExpr, usd, calls })
       .from(modelInvocations)
-      .leftJoin(ticketRuns, sql`${ticketRuns.id}::text = ${modelInvocations.runId}`)
+      .leftJoin(
+        ticketRuns,
+        sql`${ticketRuns.id}::text = split_part(${modelInvocations.runId}, ':', 1)`,
+      )
       .leftJoin(tickets, eq(tickets.id, ticketRuns.ticketId))
       .leftJoin(agentRuns, sql`${agentRuns.id}::text = ${modelInvocations.runId}`)
       .leftJoin(agentRoleVersions, eq(agentRoleVersions.id, agentRuns.roleVersionId))

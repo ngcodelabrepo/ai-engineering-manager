@@ -135,6 +135,8 @@ export const gatePolicies = reviewSchema.table("gate_policies", {
   ignoredChecks: text("ignored_checks").array().notNull(),
   /** Fix cycles before the ticket is escalated to a person (spec 10.4). */
   maxFixCycles: smallint("max_fix_cycles").notNull().default(3),
+  /** MB-4: "required" (a QA agent writes acceptance tests that must pass) or "off". */
+  qa: text("qa").notNull().default("required"),
   updatedBy: uuid("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

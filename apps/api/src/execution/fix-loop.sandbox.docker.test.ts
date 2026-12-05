@@ -9,6 +9,8 @@ import { linkRepository, projectWithPlan } from "../test/flows.js";
 import { startTestApp } from "../test/test-app.js";
 import type { ExecutionConfig } from "./config.js";
 import { TICKET_RUNNER, type InProcessTicketRunner } from "./runner.js";
+import { ExecutionActivitiesService } from "./execution.activities.js";
+import { fixCycles, ticketRuns } from "./execution.schema.js";
 
 /**
  * MA-12 on real Docker, model calls off (scripted agent): the fix loop pushes fixes to the same
@@ -173,5 +175,52 @@ describe.skipIf(Boolean(problem))("fix loop in a sandbox (scripted agent)", () =
       })
     ).body;
     expect(ready).toMatchObject({ ready: true, state: "success" });
+  });
+
+  it("MB-4: failing QA tests go to the implementer, and the QA gate passes after the fix", async () => {
+    provider.enqueue(reviewer("approved", []));
+    const r = await run("T-3");
+    expect(r).toMatchObject({ status: "pr_opened", qaStatus: "passed" });
+    // QA found a gap: its test fails against the implementation.
+    await app.db
+      .update(ticketRuns)
+      .set({
+        qaStatus: "failed",
+        qaExitCode: 1,
+        qaFiles: ["test/qa.test.js"],
+        qaOutput: "not ok 1 - criterion 2: rejects empty titles",
+      })
+      .where(eq(ticketRuns.id, r.id));
+    const acts = app.get<ExecutionActivitiesService>(ExecutionActivitiesService);
+    const input = { orgId: t.orgId, runId: r.id };
+    const gates = async () =>
+      (
+        await app.call("GET", `/orgs/${t.orgId}/ticket-runs/${r.id}/merge-readiness`, {
+          token: t.owner,
+        })
+      ).body as { ready: boolean; gates: { key: string; status: string }[] };
+    expect((await gates()).gates.find((g) => g.key === "qa")?.status).toBe("failed");
+
+    const next = await acts.nextStep(input);
+    expect(next).toEqual({ action: "fix", cycle: 1, trigger: "qa" });
+    provider.enqueue(reviewer("approved", []));
+    expect(await acts.fixCycle({ input, cycle: 1, trigger: "qa" })).toBe("pushed");
+
+    const [cycle] = await app.db.select().from(fixCycles).where(eq(fixCycles.ticketRunId, r.id));
+    expect(cycle).toMatchObject({ trigger: "qa", status: "pushed" });
+    expect(cycle!.addressing).toMatchObject({
+      qaFailure: {
+        files: ["test/qa.test.js"],
+        output: expect.stringContaining("rejects empty titles"),
+      },
+    });
+    const after = (
+      await app.call("GET", `/orgs/${t.orgId}/ticket-runs/${r.id}`, { token: t.owner })
+    ).body;
+    expect(after).toMatchObject({ qaStatus: "passed", qaExitCode: 0 });
+    expect(await acts.nextStep(input)).toMatchObject({ action: "done" });
+    const ready = await gates();
+    expect(ready.gates.find((g) => g.key === "qa")?.status).toBe("passed");
+    expect(ready.ready).toBe(true);
   });
 });

@@ -3,6 +3,7 @@
 //
 //   node /opt/aiem/agent-runner.mjs prepare   clone the repository, create the ai/ branch
 //   node /opt/aiem/agent-runner.mjs implement run the agent on the ticket, commit its work
+//   node /opt/aiem/agent-runner.mjs qa        a QA agent adds tests for the acceptance criteria
 //   node /opt/aiem/agent-runner.mjs push      push the branch through the platform's git proxy
 //
 // Inputs: /workspace/.aiem/task.json (written by the platform), and run-scoped credentials in
@@ -77,6 +78,13 @@ function fixPrompt(t) {
         `${i + 1}. [${c.severity}, ${c.category}]${where(c)} ${c.body}${c.suggestion ? `\n   Suggested: ${c.suggestion}` : ""}`,
     )
     .join("\n");
+  const qa = f.qaFailure
+    ? `\nThe QA agent's tests for the acceptance criteria fail (${f.qaFailure.files.join(", ") || "see output"}).
+Fix the implementation so they pass. Change a QA test only if it contradicts the acceptance
+criteria, and say so in your summary.
+$ ${f.qaFailure.command}
+${f.qaFailure.output}\n`
+    : "";
   const checks = f.failedChecks
     .map((c) => `- ${c.name}: ${c.summary}${c.detailsUrl ? ` (${c.detailsUrl})` : ""}`)
     .join("\n");
@@ -84,7 +92,7 @@ function fixPrompt(t) {
 
 Your earlier change is already on this branch and was reviewed. Address every finding below with
 the smallest change that resolves it, keep the acceptance criteria met, and run the tests.
-${f.reviewSummary ? `\nReviewer's summary: ${f.reviewSummary}\n` : ""}${comments ? `\nReview findings to fix:\n${comments}\n` : ""}${checks ? `\nFailing CI checks:\n${checks}\n` : ""}${f.previousFailure ? `\nThe previous fix attempt failed: ${f.previousFailure}\n` : ""}
+${f.reviewSummary ? `\nReviewer's summary: ${f.reviewSummary}\n` : ""}${comments ? `\nReview findings to fix:\n${comments}\n` : ""}${qa}${checks ? `\nFailing CI checks:\n${checks}\n` : ""}${f.previousFailure ? `\nThe previous fix attempt failed: ${f.previousFailure}\n` : ""}
 The original ticket, for reference:
 
 ${prompt(t)}`;
@@ -103,6 +111,162 @@ Rules:
 - Network access is limited to the package registry. Do not try other hosts.
 - Do not push and do not create branches; the platform does that after checking your work.
 - When done, reply with a short summary of what you changed and how it was tested.`;
+
+/** Test files only: what the QA agent may add or change. Kept in step with steps.ts isTestPath. */
+const TEST_PATH =
+  /(^|\/)(test|tests|__tests__|spec|specs)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|dart)$|(^|\/)test_[^/]*\.py$/;
+
+function qaPrompt(t) {
+  const k = t.ticket;
+  return `Write tests for ticket ${k.key}: ${k.title}
+
+The implementation is already on this branch and its own tests pass. Your job is independent
+quality assurance: for EACH acceptance criterion below, add at least one test that would fail
+if the criterion were not met. Prefer edge cases the implementer may have missed.
+
+${k.description}
+
+Acceptance criteria:
+${k.acceptanceCriteria.map((c, i) => `${i + 1}. ${c}`).join("\n")}`;
+}
+
+const QA_RULES = `You are a QA engineer in an AI engineering organisation, working in a sandbox.
+
+Rules:
+- Add or change TEST FILES ONLY (in the project's test folders or *.test.* / *.spec.* files).
+  Never change the implementation: anything outside test files is discarded by the platform.
+- Use the project's existing test framework and style. Do not add dependencies.
+- Run the test command: TEST_COMMAND. If one of your tests fails because the implementation does
+  not meet a criterion, KEEP that test: the failure is your finding. If it fails because the test
+  itself is wrong, fix the test.
+- Never print, copy or commit files under /run/aiem. Network access is limited to the package
+  registry. Do not push and do not create branches.
+- When done, reply with: one line per acceptance criterion naming the test that covers it, and
+  any criterion the implementation does not meet.`;
+
+async function runAgent({ t, prompt, rules, model, tokenFile }) {
+  const { query } = await import("/opt/aiem/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs");
+  mkdirSync("/home/sandbox/.claude", { recursive: true });
+  let summary = "";
+  let turns = 0;
+  let sdkCostUsd = 0;
+  let status = "ok";
+  const stream = query({
+    prompt,
+    options: {
+      cwd: REPO,
+      model,
+      maxTurns: t.maxTurns ?? 60,
+      systemPrompt: {
+        type: "preset",
+        preset: "claude_code",
+        append: rules.replace("TEST_COMMAND", t.testCommand),
+      },
+      tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
+      allowedTools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
+      disallowedTools: ["WebFetch", "WebSearch"],
+      permissionMode: "bypassPermissions",
+      allowDangerouslySkipPermissions: true,
+      settingSources: [],
+      settings: { apiKeyHelper: `cat ${SECRETS}/${tokenFile}` },
+      env: {
+        ...process.env,
+        ANTHROPIC_BASE_URL: t.gatewayUrl,
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        DISABLE_AUTOUPDATER: "1",
+        DISABLE_TELEMETRY: "1",
+        DISABLE_ERROR_REPORTING: "1",
+        CLAUDE_AGENT_SDK_CLIENT_APP: "aiem/1",
+      },
+      stderr: (data) => process.stderr.write(data),
+    },
+  });
+  for await (const msg of stream) {
+    if (msg.type === "assistant") {
+      for (const block of msg.message?.content ?? []) {
+        if (block.type === "text" && block.text)
+          process.stdout.write(`[agent] ${block.text.slice(0, 2000)}\n`);
+        if (block.type === "tool_use")
+          process.stdout.write(
+            `[tool] ${block.name} ${JSON.stringify(block.input).slice(0, 300)}\n`,
+          );
+      }
+    }
+    if (msg.type === "result") {
+      turns = msg.num_turns ?? 0;
+      sdkCostUsd = msg.total_cost_usd ?? 0;
+      summary = msg.subtype === "success" ? (msg.result ?? "") : `Agent stopped: ${msg.subtype}`;
+      if (msg.subtype !== "success") status = "agent_stopped";
+    }
+  }
+  return { summary, turns, sdkCostUsd, status };
+}
+
+/**
+ * QA step (MB-4): an agent with its own instructions, model and gateway token adds tests for the
+ * acceptance criteria. Only test files are kept; everything else it touched is restored.
+ */
+async function qa() {
+  const t = task();
+  let summary = "";
+  let turns = 0;
+  let sdkCostUsd = 0;
+  let status = "tests_added";
+  if (t.mode === "scripted") {
+    // Free pipeline check (model calls off): no tests are invented.
+    summary = "Scripted QA (model calls are off): no tests written.";
+  } else {
+    const r = await runAgent({
+      t,
+      prompt: qaPrompt(t),
+      rules: QA_RULES,
+      model: t.qa.model,
+      tokenFile: "qa-gateway-token",
+    });
+    ({ summary, turns, sdkCostUsd } = r);
+    if (r.status !== "ok") status = "agent_stopped";
+  }
+  // Keep test files only.
+  git(["add", "-A"]);
+  // Name and status of every staged change; renames are listed as delete + add.
+  const changes = git(["diff", "--cached", "--no-renames", "--name-status"])
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => ({ status: line[0], path: line.slice(1).trim() }));
+  // Test files added or changed are kept; deleting a test, or touching anything else, is not.
+  const kept = changes.filter((c) => c.status !== "D" && TEST_PATH.test(c.path)).map((c) => c.path);
+  const dropped = changes
+    .filter((c) => c.status === "D" || !TEST_PATH.test(c.path))
+    .map((c) => c.path);
+  if (dropped.length) {
+    git(["reset", "-q", "--", ...dropped]);
+    // Restore what the last commit had; remove what QA created.
+    const tracked = dropped.filter(gitHas);
+    if (tracked.length) git(["checkout", "-q", "HEAD", "--", ...tracked]);
+    git(["clean", "-q", "-f", "--", ...dropped]);
+  }
+  if (kept.length) {
+    git([
+      "commit",
+      "-q",
+      "-m",
+      `${t.ticket.key}: QA tests for the acceptance criteria\n\n${summary.slice(0, 4000)}\n\nTicket: ${t.ticket.key}\nRun: ${t.runId}`,
+    ]);
+  } else if (status === "tests_added") {
+    status = "no_tests";
+  }
+  result({ status, files: kept, dropped, summary: summary.slice(0, 4000), turns, sdkCostUsd });
+}
+
+/** True when the path exists in the last commit (so it can be restored). */
+function gitHas(path) {
+  try {
+    git(["cat-file", "-e", `HEAD:${path}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 async function implement() {
   const t = task();
@@ -217,6 +381,7 @@ try {
   if (!existsSync(TASK_FILE)) throw new Error(`missing ${TASK_FILE}`);
   if (step === "prepare") prepare();
   else if (step === "implement") await implement();
+  else if (step === "qa") await qa();
   else if (step === "push") push();
   else throw new Error(`unknown step ${step}`);
 } catch (err) {
