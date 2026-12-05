@@ -55,3 +55,38 @@ function round(n: number, digits = 4) {
   const f = 10 ** digits;
   return Math.round(n * f) / f;
 }
+
+/**
+ * Reviewer cases (MB-3). A planted defect scores 1 when a blocking comment points at the
+ * defective file, 0.5 when the reviewer blocked but elsewhere, 0 when it let the change through.
+ * A clean change scores 1 when nothing blocks it and 0 when the reviewer blocked it anyway.
+ * A review that never completed scores 0 (and is no model's fault: see finish()).
+ */
+export interface ReviewFacts {
+  reviewed: boolean;
+  expectDefect: boolean;
+  flagged: boolean;
+  located: boolean;
+}
+
+export function scoreReviewCase(f: ReviewFacts): { result: CaseResult; score: number } {
+  if (!f.reviewed) return { result: "failed", score: 0 };
+  if (f.expectDefect) {
+    if (f.flagged && f.located) return { result: "passed", score: 1 };
+    if (f.flagged) return { result: "partial", score: 0.5 };
+    return { result: "failed", score: 0 };
+  }
+  return f.flagged ? { result: "failed", score: 0 } : { result: "passed", score: 1 };
+}
+
+/** Recall: planted defects blocked on. False-positive rate: clean changes blocked. */
+export function reviewRates(cases: { expectDefect: boolean; flagged: boolean }[]) {
+  const defects = cases.filter((c) => c.expectDefect);
+  const clean = cases.filter((c) => !c.expectDefect);
+  return {
+    recall: defects.length ? round(defects.filter((c) => c.flagged).length / defects.length) : null,
+    falsePositiveRate: clean.length
+      ? round(clean.filter((c) => c.flagged).length / clean.length)
+      : null,
+  };
+}

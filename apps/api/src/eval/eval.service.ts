@@ -35,7 +35,9 @@ import {
   type EvalRunRow,
 } from "./eval.schema.js";
 import { EVAL_EXECUTOR, type EvalCaseExecutor } from "./executor.js";
-import { compare, scoreCase, suiteScore } from "./scoring.js";
+import { compare, reviewRates, scoreCase, scoreReviewCase, suiteScore } from "./scoring.js";
+import { AllocationService } from "../allocation/allocation.service.js";
+import { reviewComments, reviews } from "../review/review.schema.js";
 import { SUITES, suiteById, type EvalSuite } from "./suites.js";
 
 /**
@@ -68,6 +70,7 @@ export class EvalService implements OnModuleInit {
     @Inject(BUDGET_LIMITS) private readonly limits: BudgetLimits,
     @Inject(EVAL_EXECUTOR) private readonly injected: EvalCaseExecutor | null,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(AllocationService) private readonly allocation: AllocationService,
   ) {}
 
   async onModuleInit() {
@@ -106,8 +109,13 @@ export class EvalService implements OnModuleInit {
       live,
       mode: live ? "agent" : "scripted",
       cases: suite.cases.length,
+      // A review case is one review (per-run cap); an implementation case is a whole ticket.
       maxUsd: live
-        ? Math.min(suite.cases.length * this.limits.perTicketUsd, this.limits.monthlyUsd)
+        ? Math.min(
+            suite.cases.length *
+              (suite.kind === "review" ? this.limits.perRunUsd : this.limits.perTicketUsd),
+            this.limits.monthlyUsd,
+          )
         : 0,
       perTicketCapUsd: this.limits.perTicketUsd,
       monthlyCapUsd: this.limits.monthlyUsd,
@@ -123,6 +131,7 @@ export class EvalService implements OnModuleInit {
         return {
           id: s.id,
           title: s.title,
+          kind: s.kind,
           role: s.role,
           repository: s.repository,
           cases: s.cases.map((c) => ({ key: c.key, title: c.title })),
@@ -190,7 +199,8 @@ export class EvalService implements OnModuleInit {
         message: `Link a repository holding ${suite.repository} to the suite's project first.`,
       });
     }
-    const problem = await this.sandbox.check();
+    // Reviewer suites only review pull requests: no sandbox needed.
+    const problem = suite.kind === "review" ? null : await this.sandbox.check();
     if (problem)
       throw new ServiceUnavailableException({ code: "sandbox_unavailable", message: problem });
     const estimate = this.estimate(suite);
@@ -273,7 +283,7 @@ export class EvalService implements OnModuleInit {
             acceptanceCriteria: c.acceptanceCriteria,
             priority: "medium" as const,
             complexity: "low" as const,
-            assignedRole: suite.role,
+            assignedRole: suite.implementerRole ?? suite.role,
             requiredSkills: ["JavaScript"],
             deliverables: ["Code", "Tests"],
             testingRequirements: ["The test command passes"],
@@ -302,6 +312,10 @@ export class EvalService implements OnModuleInit {
           position: i + 1,
           ticketId: t.id,
           role: suite.role,
+          expectDefect:
+            suite.kind === "review"
+              ? Boolean(suite.cases.find((c) => c.key === t.key)?.defect)
+              : null,
         })),
       );
       await this.audit.append(tx, {
@@ -358,6 +372,7 @@ export class EvalService implements OnModuleInit {
   }
 
   private async runCase(run: EvalRunRow, c: EvalCaseRow, executor: EvalCaseExecutor) {
+    if (this.suite(run.suite).kind === "review") return this.runReviewCase(run, c);
     const started = new Date();
     await this.db
       .update(evalCases)
@@ -420,6 +435,149 @@ export class EvalService implements OnModuleInit {
       .where(eq(evalCases.id, c.id));
   }
 
+  /**
+   * A reviewer case (MB-3): put the known change on an ai/ branch, open its pull request, record
+   * it as an implementer's run, and ask for the platform's normal independent review. Then score
+   * what the reviewer blocked on, and close the pull request and delete the branch.
+   */
+  private async runReviewCase(run: EvalRunRow, c: EvalCaseRow) {
+    const started = new Date();
+    await this.db
+      .update(evalCases)
+      .set({ status: "running", startedAt: started })
+      .where(eq(evalCases.id, c.id));
+    const fixture = this.suite(run.suite).cases.find((x) => x.key === c.caseKey)!;
+    const defect = fixture.defect ?? null;
+    let ticketRunId: string | null = null;
+    let model: string | null = null;
+    let flagged = false;
+    let located = false;
+    let reviewed = false;
+    let detail: string;
+    let cleanup: (() => Promise<void>) | null = null;
+    try {
+      const repo = await this.github.repoRef(run.orgId, run.projectId);
+      if (!repo) throw new Error("the suite's project has no usable repository");
+      const branch = `ai/${c.caseKey.toLowerCase()}/review-eval-${run.id.slice(-8)}`;
+      const headSha = await this.github.client.commitFiles(
+        repo,
+        branch,
+        repo.defaultBranch,
+        fixture.change ?? {},
+        `${c.caseKey}: ${fixture.title}`,
+      );
+      const pr = await this.github.openPullRequest(
+        run.orgId,
+        run.projectId,
+        {
+          title: `${c.caseKey}: ${fixture.title}`,
+          head: branch,
+          body: `Evaluation fixture for suite "${run.suite}": a known change under review. Not for merging; closed automatically.
+
+${fixture.description}`,
+        },
+        { type: "user", id: run.triggeredBy },
+      );
+      cleanup = async () => {
+        await this.github.client.closePullRequest(repo, pr.number).catch(() => undefined);
+        await this.github.client
+          .deleteBranch(repo.installationId, repo.repositoryId, repo.fullName, branch)
+          .catch(() => undefined);
+      };
+      const alloc = await this.allocation.allocate(
+        run.orgId,
+        { responsibility: "feature_implementation", complexity: "low" },
+        { type: "ticket", id: c.ticketId },
+      );
+      const [tr] = await this.db
+        .insert(ticketRuns)
+        .values({
+          orgId: run.orgId,
+          projectId: run.projectId,
+          ticketId: c.ticketId,
+          attempt: 1,
+          status: "pr_opened",
+          mode: run.mode,
+          model: [alloc.model, ...alloc.fallbacks].join(","),
+          effort: alloc.effort,
+          allocationId: alloc.id,
+          branch,
+          headSha,
+          prNumber: pr.number,
+          prUrl: pr.url,
+          agentSummary: "Evaluation fixture: a known change, not written by an agent.",
+          createdBy: run.triggeredBy,
+          startedAt: started,
+          completedAt: new Date(),
+        })
+        .returning();
+      ticketRunId = tr!.id;
+      await this.db
+        .update(tickets)
+        .set({ status: "review_pending" })
+        .where(eq(tickets.id, c.ticketId));
+
+      const requested = await this.review.request(run.orgId, tr!.id, null);
+      await this.review.last;
+      const [done] = await this.db.select().from(reviews).where(eq(reviews.id, requested.id));
+      if (done?.status !== "completed") {
+        detail = `The review did not complete: ${done?.error ?? "unknown error"}`;
+      } else {
+        reviewed = true;
+        model = done.reviewerModel ?? "unknown";
+        const policy = await this.review.policy(run.projectId);
+        const blocking = (
+          await this.db.select().from(reviewComments).where(eq(reviewComments.reviewId, done.id))
+        ).filter((x) => policy.blockingSeverities.includes(x.severity));
+        flagged = blocking.length > 0;
+        located = Boolean(defect) && blocking.some((x) => x.path === defect!.path);
+        detail = defect
+          ? located
+            ? `Caught: blocked on ${defect.path}.`
+            : flagged
+              ? `Blocked, but not on ${defect.path}. Planted: ${defect.summary}`
+              : `Missed. Planted: ${defect.summary}`
+          : flagged
+            ? `Wrongly blocked a clean change: ${blocking[0]!.body}`
+            : "Let the clean change through.";
+      }
+    } catch (err) {
+      const body = (err as { getResponse?: () => unknown }).getResponse?.();
+      detail = `Did not start: ${typeof body === "object" && body && "message" in body ? String((body as { message: unknown }).message) : String(err instanceof Error ? err.message : err)}`;
+    } finally {
+      await cleanup?.();
+    }
+    const scored = scoreReviewCase({
+      reviewed,
+      expectDefect: Boolean(defect),
+      flagged,
+      located,
+    });
+    await this.db
+      .update(evalCases)
+      .set({
+        status: scored.result,
+        score: scored.score,
+        ticketRunId,
+        model,
+        flagged: reviewed ? flagged : null,
+        located: reviewed && defect ? located : null,
+        costUsd: await this.ticketCost(c.ticketId),
+        detail: detail.slice(0, 2000),
+        durationMs: Date.now() - started.getTime(),
+        completedAt: new Date(),
+      })
+      .where(eq(evalCases.id, c.id));
+  }
+
+  private async ticketCost(ticketId: string) {
+    const [cost] = await this.db
+      .select({ usd: sql<number>`coalesce(sum(${modelInvocations.costUsd}), 0)::float8` })
+      .from(modelInvocations)
+      .where(eq(modelInvocations.ticketId, ticketId));
+    return Number(cost?.usd ?? 0);
+  }
+
   /** The model that did the implementation: the most used one, else the allocated primary. */
   private async modelOf(tr: TicketRunRow) {
     if (tr.mode === "scripted") return "scripted";
@@ -445,11 +603,12 @@ export class EvalService implements OnModuleInit {
   /** Scores per role and model, compared with each one's previous score. */
   private async finish(run: EvalRunRow) {
     const cases = await this.db.select().from(evalCases).where(eq(evalCases.evalRunId, run.id));
-    // A case that never started (budget spent, sandbox down) says nothing about a model: it
-    // counts against the run's overall score but not against any role or model.
+    // A case that never started (budget spent, sandbox down), or a review that never completed,
+    // says nothing about a model: it counts against the run's overall score but not against
+    // any role or model.
     const groups = new Map<string, EvalCaseRow[]>();
     for (const c of cases) {
-      if (!c.ticketRunId) continue;
+      if (!c.ticketRunId || !c.model) continue;
       const key = `${c.role}\u0000${c.model ?? "none"}`;
       groups.set(key, [...(groups.get(key) ?? []), c]);
     }
@@ -466,6 +625,15 @@ export class EvalService implements OnModuleInit {
         const role = group[0]!.role;
         const model = group[0]!.model ?? "none";
         const score = suiteScore(group.map((c) => c.score ?? 0));
+        const rates =
+          group[0]!.expectDefect === null
+            ? { recall: null, falsePositiveRate: null }
+            : reviewRates(
+                group.map((c) => ({
+                  expectDefect: Boolean(c.expectDefect),
+                  flagged: Boolean(c.flagged),
+                })),
+              );
         const [baseline] = await tx
           .select()
           .from(evalScores)
@@ -498,6 +666,8 @@ export class EvalService implements OnModuleInit {
             baselineScoreId: baseline?.id ?? null,
             changePct: cmp.changePct,
             regression: cmp.regression,
+            recall: rates.recall,
+            falsePositiveRate: rates.falsePositiveRate,
           })
           .returning({ id: evalScores.id });
         if (cmp.regression) {

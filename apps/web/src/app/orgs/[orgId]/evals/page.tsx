@@ -59,8 +59,9 @@ export default async function EvalsPage({ params }: { params: Promise<{ orgId: s
         <section key={s.id} className="card" aria-label={`Suite ${s.id}`}>
           <h2>{s.title}</h2>
           <p>
-            Role <span className="tag">{s.role}</span> · {s.cases.length} tickets · repository:{" "}
-            {s.repository}
+            {s.kind === "review" ? "Reviews known changes" : "Implements tickets"} · role{" "}
+            <span className="tag">{s.role}</span> · {s.cases.length}{" "}
+            {s.kind === "review" ? "changes" : "tickets"} · repository: {s.repository}
           </p>
           {!s.projectId ? (
             ["owner", "admin"].includes(role) ? (
@@ -109,6 +110,7 @@ export default async function EvalsPage({ params }: { params: Promise<{ orgId: s
                 <th>Role</th>
                 <th>Model</th>
                 <th>Score</th>
+                <th>Recall / false blocks</th>
                 <th>Change</th>
                 <th>Passed</th>
                 <th>Cost</th>
@@ -129,6 +131,9 @@ export default async function EvalsPage({ params }: { params: Promise<{ orgId: s
                     {s.mode === "scripted" && <span className="tag">scripted</span>}
                   </td>
                   <td>{pct(s.score)}</td>
+                  <td>
+                    {s.recall === null ? "–" : `${pct(s.recall)} / ${pct(s.falsePositiveRate)}`}
+                  </td>
                   <td className={s.regression ? "error" : undefined}>
                     {change(s.changePct)} {s.regression && <span className="tag">regression</span>}
                   </td>

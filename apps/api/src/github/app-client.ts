@@ -127,6 +127,19 @@ export interface GitHubApp {
    * There is no admin override: the App has no administration permission and never asks for it.
    */
   mergePullRequest(repo: RepoRef, number: number, merge: MergeInput): Promise<{ sha: string }>;
+  /**
+   * Commits files on top of `base` as a new ai/ branch, through GitHub's git data API (contents:
+   * write). Used to set up known changes (evaluation fixtures); refuses anything but ai/ branches.
+   */
+  commitFiles(
+    repo: RepoRef,
+    branch: string,
+    base: string,
+    files: Record<string, string>,
+    message: string,
+  ): Promise<string>;
+  /** Closes a pull request without merging (pull_requests: write). */
+  closePullRequest(repo: RepoRef, number: number): Promise<void>;
   /** Deletes an ai/ branch (cleanup after merge or abandon). Refuses anything else. */
   deleteBranch(
     installationId: number,
@@ -186,6 +199,12 @@ export class UnconfiguredGitHubApp implements GitHubApp {
     return Promise.reject(new GitHubNotConfigured());
   }
   listPullRequestCommits(): Promise<PullRequestCommit[]> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  commitFiles(): Promise<string> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  closePullRequest(): Promise<void> {
     return Promise.reject(new GitHubNotConfigured());
   }
   mergePullRequest(): Promise<{ sha: string }> {
@@ -483,6 +502,64 @@ export class GitHubAppClient implements GitHubApp {
       },
     );
     return { sha: res.sha };
+  }
+
+  async commitFiles(
+    repo: RepoRef,
+    branch: string,
+    base: string,
+    files: Record<string, string>,
+    message: string,
+  ): Promise<string> {
+    if (!branch.startsWith("ai/")) throw new Error("only ai/ branches can be written");
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      contents: "write",
+      metadata: "read",
+    });
+    const r = `/repos/${repo.fullName}/git`;
+    const ref = await this.request<{ object: { sha: string } }>(
+      `${r}/ref/heads/${encodeURIComponent(base)}`,
+      { token },
+    );
+    const parent = await this.request<{ tree: { sha: string } }>(`${r}/commits/${ref.object.sha}`, {
+      token,
+    });
+    const tree = await this.request<{ sha: string }>(`${r}/trees`, {
+      method: "POST",
+      token,
+      body: {
+        base_tree: parent.tree.sha,
+        tree: Object.entries(files).map(([path, content]) => ({
+          path,
+          mode: "100644",
+          type: "blob",
+          content,
+        })),
+      },
+    });
+    const commit = await this.request<{ sha: string }>(`${r}/commits`, {
+      method: "POST",
+      token,
+      body: { message, tree: tree.sha, parents: [ref.object.sha] },
+    });
+    await this.request(`${r}/refs`, {
+      method: "POST",
+      token,
+      body: { ref: `refs/heads/${branch}`, sha: commit.sha },
+    });
+    return commit.sha;
+  }
+
+  async closePullRequest(repo: RepoRef, number: number): Promise<void> {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      pull_requests: "write",
+      metadata: "read",
+    });
+    await this.request(`/repos/${repo.fullName}/pulls/${number}`, {
+      method: "PATCH",
+      token,
+      body: { state: "closed" },
+    });
   }
 
   async deleteBranch(

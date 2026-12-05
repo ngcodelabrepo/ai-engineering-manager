@@ -56,7 +56,8 @@ export class FakeGitHub implements GitHubApp {
   }[] = [];
   /** Pull requests opened, per repository. */
   readonly pulls: Array<
-    PullRequestInput & PullRequest & { fullName: string; headSha: string; merged?: boolean }
+    PullRequestInput &
+      PullRequest & { fullName: string; headSha: string; merged?: boolean; closed?: boolean }
   > = [];
   /** CI check runs per commit SHA (tests set them). */
   readonly checks = new Map<string, CheckRun[]>();
@@ -168,6 +169,23 @@ export class FakeGitHub implements GitHubApp {
     return [...this.installations.values()].map(({ repos: _repos, ...i }) => i);
   }
 
+  async commitFiles(
+    repo: RepoRef,
+    branch: string,
+    _base: string,
+    files: Record<string, string>,
+    message: string,
+  ): Promise<string> {
+    if (!branch.startsWith("ai/")) throw new Error("only ai/ branches can be written");
+    return this.commit(repo.fullName, branch, files, message);
+  }
+
+  async closePullRequest(repo: RepoRef, number: number): Promise<void> {
+    const pr = this.pulls.find((p) => p.number === number && p.fullName === repo.fullName);
+    if (!pr) throw new GitHubApiError(404, "GitHub 404: Not Found");
+    pr.closed = true;
+  }
+
   async deleteBranch(
     _installationId: number,
     _repositoryId: number,
@@ -268,7 +286,7 @@ export class FakeGitHub implements GitHubApp {
     const pr = this.pulls.find((p) => p.number === number && p.fullName === repo.fullName);
     if (!pr) throw new Error("GitHub 404: Not Found");
     return {
-      state: pr.merged ? "closed" : "open",
+      state: pr.merged || pr.closed ? "closed" : "open",
       merged: Boolean(pr.merged),
       headSha: this.ref(repo.fullName, `refs/heads/${pr.head}`) ?? pr.headSha,
       headRef: pr.head,

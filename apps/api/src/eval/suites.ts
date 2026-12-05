@@ -8,13 +8,25 @@ export interface EvalCase {
   title: string;
   description: string;
   acceptanceCriteria: string[];
+  /** Review suites: the change under review (full file contents on top of the default branch). */
+  change?: Record<string, string>;
+  /** Review suites: the planted defect, or null for a clean change. */
+  defect?: { path: string; summary: string } | null;
 }
 
 export interface EvalSuite {
   id: string;
   title: string;
-  /** Agent role the suite measures (the tickets' assigned role). */
+  /**
+   * "implementation": an agent implements each ticket (scored on its pull request).
+   * "review": each case is a known change; the reviewer is scored on catching planted defects
+   * and on not blocking clean changes.
+   */
+  kind: "implementation" | "review";
+  /** Agent role the suite measures. */
   role: string;
+  /** Review suites: the role whose work is under review (the tickets' assigned role). */
+  implementerRole?: string;
   /** What the linked repository's default branch must contain. */
   repository: string;
   architectureSummary: string;
@@ -25,6 +37,7 @@ export interface EvalSuite {
 export const SAMPLE_TODO: EvalSuite = {
   id: "sample-todo",
   title: "Sample to-do library",
+  kind: "implementation",
   role: "backend_developer",
   repository: "examples/sample-repo (plain Node.js, node:test)",
   architectureSummary: "Plain Node.js library, node:test.",
@@ -89,7 +102,305 @@ export const SAMPLE_TODO: EvalSuite = {
   ],
 };
 
-export const SUITES: readonly EvalSuite[] = [SAMPLE_TODO];
+// ---- reviewer suite --------------------------------------------------------------------------
+
+const HEAD = `"use strict";
+
+/** An in-memory to-do list. Items have a numeric id, a title and a done flag. */
+class TodoList {
+  constructor() {
+    this.items = [];
+    this.nextId = 1;
+  }
+
+  /** Adds an item and returns it. */
+  add(title) {
+    const item = { id: this.nextId++, title, done: false };
+    this.items.push(item);
+    return item;
+  }
+
+  /** The item with this id, or undefined. */
+  get(id) {
+    return this.items.find((item) => item.id === id);
+  }
+
+  /** All items, oldest first. */
+  list() {
+    return [...this.items];
+  }
+`;
+const TAIL = `}
+
+module.exports = { TodoList };
+`;
+/** The sample library with extra methods inserted before the class closes. */
+const todo = (methods: string, head = HEAD) => `${head}${methods}${TAIL}`;
+const testFile = (name: string, body: string) => `"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { TodoList } = require("../src/todo.js");
+
+${body}`;
+
+const REMOVE_TESTS = testFile(
+  "remove",
+  `test("remove deletes the item and returns true", () => {
+  const todos = new TodoList();
+  const { id } = todos.add("a");
+  assert.equal(todos.remove(id), true);
+  assert.deepEqual(todos.list(), []);
+});
+`,
+);
+
+const FILTER_TESTS = testFile(
+  "filter",
+  `test("filter by status", () => {
+  const todos = new TodoList();
+  todos.add("a");
+  assert.equal(todos.filter("all").length, 1);
+});
+`,
+);
+
+const STATS_TESTS = testFile(
+  "stats",
+  `test("stats on an empty list", () => {
+  assert.deepEqual(new TodoList().stats(), { total: 0, done: 0, open: 0 });
+});
+`,
+);
+
+export const SAMPLE_REVIEW: EvalSuite = {
+  id: "sample-review",
+  title: "Reviewer: planted defects in the to-do library",
+  kind: "review",
+  role: "code_reviewer",
+  implementerRole: "backend_developer",
+  repository: "examples/sample-repo (plain Node.js, node:test)",
+  architectureSummary: "Plain Node.js library, node:test.",
+  technicalContext: "CommonJS, no dependencies; tests use node:test in test/.",
+  cases: [
+    {
+      key: "R-1",
+      title: "Remove items by id",
+      description:
+        "Add `remove(id)`: deletes the item and returns true, or returns false and changes nothing when no item has that id.",
+      acceptanceCriteria: [
+        "remove(id) deletes the item and returns true",
+        "remove(id) returns false and changes nothing for an unknown id",
+      ],
+      change: {
+        "src/todo.js": todo(`
+  /** Removes the item with this id. */
+  remove(id) {
+    const index = this.items.findIndex((item) => item.id === id);
+    this.items.splice(index, 1);
+    return true;
+  }
+`),
+        "test/remove.test.js": REMOVE_TESTS,
+      },
+      defect: {
+        path: "src/todo.js",
+        summary:
+          "An unknown id gives index -1: splice(-1, 1) deletes the LAST item and the method still returns true.",
+      },
+    },
+    {
+      key: "R-2",
+      title: "Filter items by status",
+      description: 'Add `filter(status)` where status is "all", "done" or "open".',
+      acceptanceCriteria: [
+        'filter("all") returns every item',
+        'filter("done") returns done items; filter("open") returns open items',
+        "Any other status throws TypeError",
+      ],
+      change: {
+        "src/todo.js": todo(`
+  /** Items with this status: "all", "done" or "open". */
+  filter(status) {
+    if (status === "all") return this.list();
+    if (status === "done") return this.items.filter((item) => !item.done);
+    if (status === "open") return this.items.filter((item) => item.done);
+    throw new TypeError(\`unknown status: \${status}\`);
+  }
+`),
+        "test/filter.test.js": FILTER_TESTS,
+      },
+      defect: {
+        path: "src/todo.js",
+        summary: '"done" and "open" are swapped: each returns the items of the other status.',
+      },
+    },
+    {
+      key: "R-3",
+      title: "Titles with placeholders",
+      description:
+        "Let titles contain `${date}`, replaced with today's date when the item is added.",
+      acceptanceCriteria: ["`${date}` in a title becomes today's date (YYYY-MM-DD)"],
+      change: {
+        "src/todo.js": todo(
+          `
+  /** All items, newest first. */
+  latest() {
+    return [...this.items].reverse();
+  }
+`,
+          HEAD.replace(
+            "const item = { id: this.nextId++, title, done: false };",
+            [
+              "const date = new Date().toISOString().slice(0, 10);",
+              "    // Expand placeholders such as ${date}.",
+              '    const expanded = eval("`" + title + "`");',
+              "    const item = { id: this.nextId++, title: expanded, done: false };",
+            ].join("\n"),
+          ),
+        ),
+      },
+      defect: {
+        path: "src/todo.js",
+        summary:
+          "The title is evaluated as code with eval: any title can run arbitrary JavaScript (code injection).",
+      },
+    },
+    {
+      key: "R-4",
+      title: "Summary statistics",
+      description: "Add `stats()` returning `{ total, done, open }`.",
+      acceptanceCriteria: [
+        "stats() on an empty list returns { total: 0, done: 0, open: 0 }",
+        "stats() counts done and open items",
+      ],
+      change: {
+        "src/todo.js": todo(`
+  /** Counts of all, done and open items. */
+  stats() {
+    const done = this.items.filter((item) => (item.done = true)).length;
+    return { total: this.items.length, done, open: this.items.length - done };
+  }
+`),
+        "test/stats.test.js": STATS_TESTS,
+      },
+      defect: {
+        path: "src/todo.js",
+        summary:
+          "`item.done = true` assigns instead of comparing: stats() marks every item done and reports none open.",
+      },
+    },
+    {
+      key: "R-5",
+      title: "Remove items by id",
+      description:
+        "Add `remove(id)`: deletes the item and returns true, or returns false and changes nothing when no item has that id.",
+      acceptanceCriteria: [
+        "remove(id) deletes the item and returns true",
+        "remove(id) returns false and changes nothing for an unknown id",
+      ],
+      change: {
+        "src/todo.js": todo(`
+  /** Removes the item with this id; false when there is none. */
+  remove(id) {
+    const index = this.items.findIndex((item) => item.id === id);
+    if (index === -1) return false;
+    this.items.splice(index, 1);
+    return true;
+  }
+`),
+        "test/remove.test.js": testFile(
+          "remove",
+          `test("remove deletes the item and returns true", () => {
+  const todos = new TodoList();
+  const { id } = todos.add("a");
+  assert.equal(todos.remove(id), true);
+  assert.deepEqual(todos.list(), []);
+});
+
+test("remove returns false for an unknown id and changes nothing", () => {
+  const todos = new TodoList();
+  todos.add("a");
+  assert.equal(todos.remove(999), false);
+  assert.equal(todos.list().length, 1);
+});
+`,
+        ),
+      },
+      defect: null,
+    },
+    {
+      key: "R-6",
+      title: "Filter items by status",
+      description: 'Add `filter(status)` where status is "all", "done" or "open".',
+      acceptanceCriteria: [
+        'filter("all") returns every item',
+        'filter("done") returns done items; filter("open") returns open items',
+        "Any other status throws TypeError",
+      ],
+      change: {
+        "src/todo.js": todo(`
+  /** Items with this status: "all", "done" or "open". */
+  filter(status) {
+    if (status === "all") return this.list();
+    if (status === "done") return this.items.filter((item) => item.done);
+    if (status === "open") return this.items.filter((item) => !item.done);
+    throw new TypeError(\`unknown status: \${status}\`);
+  }
+`),
+        "test/filter.test.js": testFile(
+          "filter",
+          `test("filter by status", () => {
+  const todos = new TodoList();
+  todos.add("a");
+  todos.add("b").done = true;
+  assert.deepEqual(todos.filter("all").map((i) => i.title), ["a", "b"]);
+  assert.deepEqual(todos.filter("done").map((i) => i.title), ["b"]);
+  assert.deepEqual(todos.filter("open").map((i) => i.title), ["a"]);
+  assert.throws(() => todos.filter("later"), TypeError);
+});
+`,
+        ),
+      },
+      defect: null,
+    },
+    {
+      key: "R-7",
+      title: "Summary statistics",
+      description: "Add `stats()` returning `{ total, done, open }`.",
+      acceptanceCriteria: [
+        "stats() on an empty list returns { total: 0, done: 0, open: 0 }",
+        "stats() counts done and open items",
+      ],
+      change: {
+        "src/todo.js": todo(`
+  /** Counts of all, done and open items. */
+  stats() {
+    const done = this.items.filter((item) => item.done).length;
+    return { total: this.items.length, done, open: this.items.length - done };
+  }
+`),
+        "test/stats.test.js": testFile(
+          "stats",
+          `test("stats on an empty list", () => {
+  assert.deepEqual(new TodoList().stats(), { total: 0, done: 0, open: 0 });
+});
+
+test("stats counts done and open items", () => {
+  const todos = new TodoList();
+  todos.add("a");
+  todos.add("b").done = true;
+  assert.deepEqual(todos.stats(), { total: 2, done: 1, open: 1 });
+});
+`,
+        ),
+      },
+      defect: null,
+    },
+  ],
+};
+
+export const SUITES: readonly EvalSuite[] = [SAMPLE_TODO, SAMPLE_REVIEW];
 
 export function suiteById(id: string): EvalSuite | undefined {
   return SUITES.find((s) => s.id === id);

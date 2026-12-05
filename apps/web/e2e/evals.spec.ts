@@ -16,6 +16,12 @@ test("an owner sets up an evaluation suite in its own project", async ({ page })
 
   await suite.getByRole("button", { name: "Set up the suite's project" }).click();
   await expect(suite.getByRole("link", { name: "Link the sample repository" })).toBeVisible();
+  // MB-3: the reviewer suite is listed too.
+  const reviewer = page.getByRole("region", { name: "Suite sample-review" });
+  await expect(reviewer).toContainText("Reviews known changes");
+  await expect(reviewer).toContainText("code_reviewer");
+  await expect(reviewer).toContainText("7 changes");
+
   // No evaluation can start before a repository is linked.
   await expect(suite.getByRole("button", { name: "Run evaluation" })).toHaveCount(0);
 });

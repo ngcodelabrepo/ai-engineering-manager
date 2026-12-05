@@ -10,9 +10,10 @@ model calls.
 
 ## Suites
 
-| Suite         | Role                | Repository                                    | Tickets |
-| ------------- | ------------------- | --------------------------------------------- | ------- |
-| `sample-todo` | `backend_developer` | `examples/sample-repo` (Node.js, `node:test`) | 5       |
+| Suite           | Role                | Repository                                    | Tickets                |
+| --------------- | ------------------- | --------------------------------------------- | ---------------------- |
+| `sample-todo`   | `backend_developer` | `examples/sample-repo` (Node.js, `node:test`) | 5                      |
+| `sample-review` | `code_reviewer`     | `examples/sample-repo`                        | 7 known changes (MB-3) |
 
 Suites live in `apps/api/src/eval/suites.ts`. The MA-10 acceptance test (`pnpm --filter @aiem/api eval:sample`)
 uses the same tickets.
@@ -78,3 +79,42 @@ exactly 10% and does not alert; 0.80 → 0.71 does. An alert:
   executor, so it spends nothing.
 - `src/eval/eval.sandbox.docker.test.ts` (`pnpm test:sandbox`): the full suite through the real
   pipeline on Docker, scripted.
+
+## Reviewer suite (MB-3)
+
+`sample-review` measures the **code reviewer**. It doesn't implement anything: each case is a known change
+to the sample library. Four plant a real defect and three are clean. All seven pass their own tests,
+so the test gate can't catch the defects; that is the reviewer's job.
+
+| Case          | Change                           | Planted defect                                             |
+| ------------- | -------------------------------- | ---------------------------------------------------------- |
+| R-1           | `remove(id)`                     | An unknown id deletes the last item and still returns true |
+| R-2           | `filter(status)`                 | "done" and "open" are swapped                              |
+| R-3           | `${date}` placeholders in titles | The title is run through `eval` (code injection)           |
+| R-4           | `stats()`                        | `item.done = true` assigns instead of comparing            |
+| R-5, R-6, R-7 | `remove`, `filter`, `stats`      | none (correct, with tests)                                 |
+
+For each case the platform:
+
+1. commits the change to an `ai/` branch of the linked sample repository;
+2. opens a pull request marked "Not for merging";
+3. asks for the **normal independent review**, so the same reviewer selection (one tier above the implementer) and the same prompt are used;
+4. scores the review;
+5. closes the pull request and deletes the branch.
+
+These pull requests never ask for merge approval. No sandbox is needed, so the suite runs without Docker.
+
+| Outcome                                          | Score |
+| ------------------------------------------------ | ----- |
+| Defect: a blocking comment on the defective file | 1     |
+| Defect: blocked, but on another file             | 0.5   |
+| Defect: let through                              | 0     |
+| Clean change: let through                        | 1     |
+| Clean change: blocked                            | 0     |
+
+"Blocking" means a severity in the project's gate policy (default: blocker, major). Each score
+also stores **recall** (the share of planted defects the reviewer blocked) and the **false-block rate**
+(the share of clean changes it blocked). The same regression alert applies: a drop of more than 10% against the
+previous score for the same role, model and mode. With model calls on, each case costs at most one
+review (US$1 per-run cap), so 7 cases cost at most US$7. The monthly cap still applies. The GitHub App
+uses `contents: write` (already granted) to create the fixture branches.
