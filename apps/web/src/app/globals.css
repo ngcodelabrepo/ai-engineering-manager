@@ -201,3 +201,40 @@ button.link {
 li.read {
   opacity: 0.7;
 }
+
+.bar {
+  display: inline-block;
+  width: 100%;
+  min-width: 6rem;
+  height: 0.6rem;
+  background: rgba(127, 127, 127, 0.18);
+  border-radius: 4px;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  background: #2f6fde;
+}
+.bar.big {
+  height: 1rem;
+}
+.bar.warn > span {
+  background: #c98a00;
+}
+.bar.error > span,
+.tag.error {
+  background: #c0392b;
+  color: #fff;
+}
+p.warn {
+  color: #9a6a00;
+}
+td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+td.wide {
+  width: 50%;
+}

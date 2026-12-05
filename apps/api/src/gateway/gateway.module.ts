@@ -1,3 +1,4 @@
+import { NotificationsModule } from "../notifications/notifications.module.js";
 import { Module } from "@nestjs/common";
 import { ModelsModule } from "../models/models.module.js";
 import { AnthropicGatewayController } from "./anthropic.controller.js";
@@ -9,7 +10,7 @@ import { GatewayService } from "./gateway.service.js";
  * CoreModule (built in main.ts, or by tests) so tests never reach a real provider.
  */
 @Module({
-  imports: [ModelsModule],
+  imports: [ModelsModule, NotificationsModule],
   controllers: [GatewayController, AnthropicGatewayController],
   providers: [GatewayService],
   exports: [GatewayService],

@@ -208,7 +208,27 @@ describe("monthly cap", () => {
         .filter((e: { action: string }) => e.action === "budget.threshold_reached")
         .map((e: { payload: { thresholdPct: number } }) => e.payload.thresholdPct)
         .sort((a: number, b: number) => a - b);
-      expect(pcts).toEqual([50, 80]);
+      // The refused call is the moment the cap is reached: 100% fires too (MB-2).
+      expect(pcts).toEqual([50, 80, 100]);
+      // 80% and 100% notify the owner, once each; 50% stays in the audit log.
+      const box = (await t.app.call("GET", "/me/notifications", { token: t.owner })).body;
+      const budget = box.items.filter((i: { kind: string }) => i.kind === "budget_threshold");
+      expect(budget.map((i: { title: string }) => i.title).sort()).toEqual([
+        "Budget: 80% of US$2.00 used",
+        "Budget: monthly cap of US$2.00 reached",
+      ]);
+      expect(budget[0].link).toBe(`/orgs/${t.orgId}/costs`);
+      // More refusals do not repeat them.
+      t.provider.enqueue(usesAll);
+      await t.call("m-again", { model: "anthropic/claude-opus-5-5", maxTokens: 45_000 });
+      const again = (await t.app.call("GET", "/me/notifications", { token: t.owner })).body;
+      expect(
+        again.items.filter((i: { kind: string }) => i.kind === "budget_threshold"),
+      ).toHaveLength(2);
+      const costs = (await t.app.call("GET", `/orgs/${t.orgId}/costs`, { token: t.owner })).body;
+      expect(costs.alerts.map((a: { thresholdPct: number }) => a.thresholdPct)).toEqual([
+        50, 80, 100,
+      ]);
     } finally {
       await t.app.close();
     }

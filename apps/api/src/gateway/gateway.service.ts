@@ -5,6 +5,18 @@ import { DB, type Db } from "../db/client.js";
 import { type ModelRow } from "../models/models.schema.js";
 import { ModelsService, modelRef } from "../models/models.service.js";
 import { ALERT_THRESHOLDS, MIN_OUTPUT_TOKENS, monthOf, type BudgetLimits } from "./budget.js";
+import { agentRoles, agentRoleVersions, agentRuns } from "../agents/agents.schema.js";
+import { ticketRuns } from "../execution/execution.schema.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
+import { tickets } from "../planning/planning.schema.js";
+import { projects } from "../projects/projects.schema.js";
+
+function round6(n: number) {
+  return Math.round(n * 1e6) / 1e6;
+}
+
+/** Thresholds that also notify (50% stays in the audit log only). */
+const NOTIFY_THRESHOLDS = new Set<number>([80, 100]);
 import { budgetAlerts, modelInvocations } from "./gateway.schema.js";
 import { costOf, estimatePromptTokens, worstCase, type TokenUsage } from "./pricing.js";
 import { usageOf, type StreamEvent } from "./provider.js";
@@ -80,6 +92,7 @@ export class GatewayService {
     @Inject(MODEL_PROVIDER) private readonly provider: ModelProvider,
     @Inject(BUDGET_LIMITS) private readonly limits: BudgetLimits,
     @Inject(GATEWAY_SLEEP) private readonly sleep: (ms: number) => Promise<void>,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   get live(): boolean {
@@ -363,8 +376,23 @@ export class GatewayService {
     };
   }
 
+  /**
+   * Reserves one attempt. A refusal by the monthly cap is the moment the cap is reached, even if
+   * settled spend is still a little under it (the next call cannot fit): raise the 100% alert.
+   */
+  private async reserve(...args: Parameters<GatewayService["reserveOnce"]>) {
+    try {
+      return await this.reserveOnce(...args);
+    } catch (err) {
+      if (err instanceof BudgetExceededError && err.limit === "monthly") {
+        await this.raiseAlerts(args[0].orgId, true);
+      }
+      throw err;
+    }
+  }
+
   /** Reserves the worst-case cost of one attempt; fits max_tokens to the tightest budget left. */
-  private reserve(
+  private reserveOnce(
     ctx: RunContext,
     model: ModelRow,
     req: GatewayRequest,
@@ -406,8 +434,11 @@ export class GatewayService {
     });
   }
 
-  /** Records each crossed threshold once per month and puts it in the audit log. */
-  private async raiseAlerts(orgId: string): Promise<void> {
+  /**
+   * Records each crossed threshold once per month and puts it in the audit log; 80% and 100%
+   * also notify the owner (MB-2). `capReached`: a call was just refused by the monthly cap.
+   */
+  private async raiseAlerts(orgId: string, capReached = false): Promise<void> {
     if (this.limits.monthlyUsd <= 0) return;
     const { key, start } = monthOf(new Date());
     const [row] = await this.db
@@ -416,7 +447,10 @@ export class GatewayService {
       .where(and(eq(modelInvocations.orgId, orgId), gte(modelInvocations.createdAt, start)));
     const spentUsd = Number(row?.v ?? 0);
     for (const pct of ALERT_THRESHOLDS) {
-      if (spentUsd < (this.limits.monthlyUsd * pct) / 100) continue;
+      const reached =
+        spentUsd >= (this.limits.monthlyUsd * pct) / 100 || (capReached && pct === 100);
+      if (!reached) continue;
+      let raised = false;
       await this.db.transaction(async (tx) => {
         const inserted = await tx
           .insert(budgetAlerts)
@@ -424,6 +458,7 @@ export class GatewayService {
           .onConflictDoNothing()
           .returning();
         if (inserted.length === 0) return;
+        raised = true;
         await this.audit.append(tx, {
           orgId,
           actor: { type: "system", id: "gateway" },
@@ -432,7 +467,26 @@ export class GatewayService {
           payload: { month: key, thresholdPct: pct, spentUsd, monthlyUsd: this.limits.monthlyUsd },
         });
       });
+      if (raised && NOTIFY_THRESHOLDS.has(pct))
+        await this.notifyThreshold(orgId, key, pct, spentUsd);
     }
+  }
+
+  private async notifyThreshold(orgId: string, month: string, pct: number, spentUsd: number) {
+    const cap = `US$${this.limits.monthlyUsd.toFixed(2)}`;
+    const spent = `US$${spentUsd.toFixed(2)}`;
+    await this.notifications.notify({
+      orgId,
+      kind: "budget_threshold",
+      title:
+        pct >= 100 ? `Budget: monthly cap of ${cap} reached` : `Budget: ${pct}% of ${cap} used`,
+      body:
+        pct >= 100
+          ? `${spent} spent on model calls in ${month}. New model calls are refused until next month or until the cap (AIEM_BUDGET_MONTHLY_USD) is raised.`
+          : `${spent} of ${cap} spent on model calls in ${month}. Calls stop when the cap is reached.`,
+      link: `/orgs/${orgId}/costs`,
+      subject: { type: "budget", id: `${orgId}:${month}:${pct}` },
+    });
   }
 
   /** Cost view for one organisation and month. */
@@ -470,15 +524,89 @@ export class GatewayService {
       .orderBy(desc(usd))
       .limit(20);
     const spentUsd = Number(total?.usd ?? 0);
+
+    // Who spent it: an implementation or fix cycle runs under its ticket run (the ticket's
+    // assigned role and project); architecture, planning and review run as agent runs (the
+    // role's key and the run's project). Anything else is "unattributed".
+    const projectExpr = sql<
+      string | null
+    >`coalesce(${ticketRuns.projectId}, ${agentRuns.projectId})`;
+    const roleExpr = sql<string>`coalesce(${tickets.assignedRole}, ${agentRoles.key}, 'unattributed')`;
+    const attributed = await this.db
+      .select({ projectId: projectExpr, role: roleExpr, usd, calls })
+      .from(modelInvocations)
+      .leftJoin(ticketRuns, sql`${ticketRuns.id}::text = ${modelInvocations.runId}`)
+      .leftJoin(tickets, eq(tickets.id, ticketRuns.ticketId))
+      .leftJoin(agentRuns, sql`${agentRuns.id}::text = ${modelInvocations.runId}`)
+      .leftJoin(agentRoleVersions, eq(agentRoleVersions.id, agentRuns.roleVersionId))
+      .leftJoin(agentRoles, eq(agentRoles.id, agentRoleVersions.roleId))
+      .where(inMonth)
+      .groupBy(projectExpr, roleExpr);
+    const names = await this.db
+      .select({ id: projects.id, name: projects.name })
+      .from(projects)
+      .where(eq(projects.orgId, orgId));
+    const sumBy = (key: (r: (typeof attributed)[number]) => string) => {
+      const m = new Map<string, { usd: number; calls: number }>();
+      for (const r of attributed) {
+        const k = key(r);
+        const e = m.get(k) ?? { usd: 0, calls: 0 };
+        e.usd += Number(r.usd);
+        e.calls += Number(r.calls);
+        m.set(k, e);
+      }
+      return [...m.entries()]
+        .map(([k, v]) => ({ key: k, usd: round6(v.usd), calls: v.calls }))
+        .sort((a, b) => b.usd - a.usd);
+    };
+    const byProject = sumBy((r) => r.projectId ?? "unattributed").map((p) => ({
+      projectId: p.key === "unattributed" ? null : p.key,
+      name:
+        p.key === "unattributed"
+          ? "Not linked to a project"
+          : (names.find((n) => n.id === p.key)?.name ?? "Deleted project"),
+      usd: p.usd,
+      calls: p.calls,
+    }));
+    const byRole = sumBy((r) => r.role).map((r) => ({ role: r.key, usd: r.usd, calls: r.calls }));
+
+    // Reserved for calls still in flight: counted against the cap, not yet spent.
+    const staleBefore = new Date(Date.now() - STALE_RESERVATION_MS);
+    const [inFlight] = await this.db
+      .select({ usd: sql<number>`coalesce(sum(${modelInvocations.reservedUsd}), 0)::float8` })
+      .from(modelInvocations)
+      .where(
+        and(
+          inMonth,
+          eq(modelInvocations.status, "reserved"),
+          sql`${modelInvocations.createdAt} > ${staleBefore}`,
+        ),
+      );
+    const reservedUsd = Number(inFlight?.usd ?? 0);
+    const alerts = await this.db
+      .select({ thresholdPct: budgetAlerts.thresholdPct, createdAt: budgetAlerts.createdAt })
+      .from(budgetAlerts)
+      .where(
+        and(eq(budgetAlerts.orgId, orgId), eq(budgetAlerts.month, start.toISOString().slice(0, 7))),
+      )
+      .orderBy(budgetAlerts.thresholdPct);
     return {
       month: start.toISOString().slice(0, 7),
       live: this.provider.live,
       limits: this.limits,
       spentUsd,
-      remainingUsd: Math.max(0, this.limits.monthlyUsd - spentUsd),
+      reservedUsd,
+      remainingUsd: Math.max(0, this.limits.monthlyUsd - spentUsd - reservedUsd),
+      usedPct:
+        this.limits.monthlyUsd > 0
+          ? Math.round(((spentUsd + reservedUsd) / this.limits.monthlyUsd) * 1000) / 10
+          : null,
       calls: Number(total?.calls ?? 0),
+      alerts,
       byDay,
       byModel,
+      byProject,
+      byRole,
       byTicket,
     };
   }

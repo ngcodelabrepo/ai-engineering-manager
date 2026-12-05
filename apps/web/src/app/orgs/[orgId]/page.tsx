@@ -62,6 +62,12 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
       <p>
         <Link href={`/orgs/${orgId}/approvals`}>Approvals</Link> ·{" "}
         <Link href={`/orgs/${orgId}/evals`}>Evaluations</Link>
+        {CAN_WRITE.has(org.role) && (
+          <>
+            {" "}
+            · <Link href={`/orgs/${orgId}/costs`}>Costs</Link>
+          </>
+        )}
       </p>
       <section className="card" aria-label="GitHub">
         <h2>GitHub</h2>
