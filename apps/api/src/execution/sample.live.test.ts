@@ -7,6 +7,7 @@ import { limitsFromEnv } from "../gateway/budget.js";
 import { GitHubAppClient } from "../github/app-client.js";
 import { epics, milestones, plans, tickets } from "../planning/planning.schema.js";
 import { SandboxRunner } from "../sandbox/runner.js";
+import { SAMPLE_TODO } from "../eval/suites.js";
 import { startTestApp } from "../test/test-app.js";
 import { executionConfigFromEnv } from "./config.js";
 import { TICKET_RUNNER, type InProcessTicketRunner } from "./runner.js";
@@ -29,59 +30,8 @@ const enabled = Boolean(
   env.GITHUB_TEST_REPO,
 );
 
-export const SAMPLE_TICKETS = [
-  {
-    title: "Remove items by id",
-    description:
-      "Add `remove(id)` to TodoList. It deletes the item and returns true, or returns false when no item has that id.",
-    acceptanceCriteria: [
-      "remove(id) deletes the item with that id and returns true",
-      "remove(id) returns false and changes nothing when the id does not exist",
-      "Tests cover both cases",
-    ],
-  },
-  {
-    title: "Toggle items done and open",
-    description:
-      "Add `toggle(id)` to TodoList. It flips the item's `done` flag and returns the updated item; it throws a RangeError for an unknown id.",
-    acceptanceCriteria: [
-      "toggle(id) flips done from false to true and back",
-      "toggle(id) returns the updated item",
-      "toggle(id) throws RangeError for an unknown id",
-      "Tests cover these cases",
-    ],
-  },
-  {
-    title: "Filter items by status",
-    description:
-      'Add `filter(status)` to TodoList where status is "all", "done" or "open". Any other value throws a TypeError.',
-    acceptanceCriteria: [
-      'filter("all") returns every item, oldest first',
-      'filter("done") and filter("open") return only matching items',
-      "Any other status throws TypeError",
-      "Tests cover each status and the error",
-    ],
-  },
-  {
-    title: "Validate titles when adding",
-    description:
-      "`add(title)` must reject titles that are not strings or are empty after trimming, with a TypeError. Valid titles are stored trimmed.",
-    acceptanceCriteria: [
-      "add throws TypeError for non-strings, empty and whitespace-only titles",
-      "add stores the trimmed title",
-      "Existing behaviour and tests keep working",
-    ],
-  },
-  {
-    title: "Summary statistics",
-    description: "Add `stats()` to TodoList returning `{ total, done, open }` counts.",
-    acceptanceCriteria: [
-      "stats() on an empty list returns { total: 0, done: 0, open: 0 }",
-      "stats() counts done and open items correctly",
-      "Tests cover both cases",
-    ],
-  },
-];
+/** The same tickets as the "sample-todo" evaluation suite (MA-14). */
+const SAMPLE_TICKETS = SAMPLE_TODO.cases;
 
 describe.skipIf(!enabled)("MA-10 acceptance on the sample repository (REAL credits)", () => {
   it(

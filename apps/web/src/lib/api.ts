@@ -358,3 +358,67 @@ export interface MergeRequest {
   ticket?: { key: string; title: string; planId: string };
   run?: { branch: string; prUrl: string | null; attempt: number };
 }
+
+export interface EvalSuite {
+  id: string;
+  title: string;
+  role: string;
+  repository: string;
+  cases: { key: string; title: string }[];
+  projectId: string | null;
+  repositoryLinked: string | null;
+  estimate: {
+    live: boolean;
+    mode: string;
+    cases: number;
+    maxUsd: number;
+    perTicketCapUsd: number;
+    monthlyCapUsd: number;
+  };
+}
+
+export interface EvalScore {
+  id: string;
+  evalRunId: string;
+  suite: string;
+  role: string;
+  model: string;
+  mode: string;
+  cases: number;
+  passed: number;
+  score: number;
+  costUsd: number;
+  baselineScore: number | null;
+  changePct: number | null;
+  regression: boolean;
+  acknowledgedAt: string | null;
+  createdAt: string;
+}
+
+export interface EvalRun {
+  id: string;
+  suite: string;
+  mode: string;
+  status: "running" | "completed" | "failed" | "interrupted";
+  score: number | null;
+  costUsd: number;
+  error: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface EvalCase {
+  id: string;
+  caseKey: string;
+  title: string;
+  status: "pending" | "running" | "passed" | "partial" | "failed";
+  role: string;
+  model: string | null;
+  score: number | null;
+  fixCycles: number;
+  costUsd: number;
+  durationMs: number | null;
+  detail: string | null;
+  ticketRunId: string | null;
+  prUrl: string | null;
+}
