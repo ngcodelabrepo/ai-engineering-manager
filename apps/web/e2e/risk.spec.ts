@@ -19,24 +19,26 @@ test("an owner sees and changes a project's change risk rules", async ({ page })
   await expect(patterns).toContainText("CI and infrastructure");
 
   // Invalid rules are refused with the reason.
+  // Next.js adds its own role="alert" route announcer: look inside the form.
+  const form = page.getByRole("form", { name: "Risk rules" });
   const rules = page.getByLabel("Rules (JSON)");
   const original = await rules.inputValue();
   await rules.fill("{ not json");
   await page.getByRole("button", { name: "Save rules" }).click();
-  await expect(page.getByRole("alert")).toHaveText("The rules are not valid JSON.");
+  await expect(form.getByRole("alert")).toHaveText("The rules are not valid JSON.");
 
   // A project rule: anything under src/payments is high risk.
   const parsed = JSON.parse(original) as { patterns: unknown[] };
   parsed.patterns.push({ name: "Payment code", level: "high", globs: ["src/payments/**"] });
   await rules.fill(JSON.stringify(parsed, null, 2));
   await page.getByRole("button", { name: "Save rules" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved.");
+  await expect(form.getByRole("status")).toHaveText("Saved.");
   await page.reload();
   await expect(page.getByText("This project has its own rules.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Patterns" })).toContainText("Payment code");
 
   await page.getByRole("button", { name: "Reset to the platform defaults" }).click();
-  await expect(page.getByRole("status")).toHaveText("Back to the platform defaults.");
+  await expect(form.getByRole("status")).toHaveText("Back to the platform defaults.");
   await page.reload();
   await expect(page.getByText("Platform defaults.")).toBeVisible();
 });
