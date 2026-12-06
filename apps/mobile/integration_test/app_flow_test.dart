@@ -26,6 +26,9 @@ void main() {
       find.byKey(const Key('approval-title')),
       const Offset(0, -300),
     );
+    // Built is not enough on a small screen: bring the whole button into view.
+    await tester.ensureVisible(find.byKey(const Key('approve')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('approve')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('mfa-continue')));
