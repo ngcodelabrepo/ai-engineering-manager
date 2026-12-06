@@ -14,6 +14,9 @@ class ApiException implements Exception {
 
   bool get unauthorized => status == 401;
 
+  /// The server wants a token that shows multi-factor authentication (step-up).
+  bool get mfaRequired => status == 403 && code == 'mfa_required';
+
   @override
   String toString() => message;
 }
@@ -34,20 +37,76 @@ class ApiClient {
     return [for (final p in list) Project.fromJson(p as Map<String, dynamic>)];
   }
 
-  Future<Object?> _get(String path) async {
+  /// Pending approvals in one organisation.
+  Future<List<MergeRequest>> pendingMerges(String orgId, {String orgName = ''}) async {
+    final list = await _get('/orgs/${_e(orgId)}/merge-requests?status=pending') as List<dynamic>;
+    return [
+      for (final m in list) MergeRequest.fromJson(m as Map<String, dynamic>, orgName: orgName),
+    ];
+  }
+
+  Future<Readiness> readiness(String orgId, String runId) async => Readiness.fromJson(
+        await _get('/orgs/${_e(orgId)}/ticket-runs/${_e(runId)}/merge-readiness')
+            as Map<String, dynamic>,
+      );
+
+  Future<TicketTrace> trace(String orgId, String ticketId) async => TicketTrace.fromJson(
+        await _get('/orgs/${_e(orgId)}/tickets/${_e(ticketId)}/trace') as Map<String, dynamic>,
+      );
+
+  /// Approve and merge exactly the commit the request was opened for (needs MFA).
+  Future<MergeDecision> approve(String orgId, String requestId, String note) => _decide(
+        orgId,
+        requestId,
+        'approve',
+        note,
+      );
+
+  /// Reject (a note is required; the ticket becomes blocked). Needs MFA.
+  Future<MergeDecision> reject(String orgId, String requestId, String note) => _decide(
+        orgId,
+        requestId,
+        'reject',
+        note,
+      );
+
+  Future<MergeDecision> _decide(String orgId, String id, String how, String note) async =>
+      MergeDecision.fromJson(
+        await _send('POST', '/orgs/${_e(orgId)}/merge-requests/${_e(id)}/$how', {'note': note})
+            as Map<String, dynamic>,
+      );
+
+  Future<Inbox> inbox() async => Inbox.fromJson(await _get('/me/notifications') as Map<String, dynamic>);
+
+  Future<void> markRead(String id) async {
+    await _send('POST', '/me/notifications/${_e(id)}/read', const <String, dynamic>{});
+  }
+
+  Future<void> markAllRead() async {
+    await _send('POST', '/me/notifications/read-all', const <String, dynamic>{});
+  }
+
+  static String _e(String s) => Uri.encodeComponent(s);
+
+  Future<Object?> _get(String path) => _send('GET', path, null);
+
+  Future<Object?> _send(String method, String path, Map<String, dynamic>? payload) async {
     final bearer = await token();
     final http.Response res;
     try {
-      res = await _client.get(
-        Uri.parse('${baseUrl.replaceAll(RegExp(r'/$'), '')}$path'),
-        headers: {'authorization': 'Bearer $bearer', 'accept': 'application/json'},
-      );
+      final request = http.Request(method, Uri.parse('${baseUrl.replaceAll(RegExp(r'/$'), '')}$path'))
+        ..headers.addAll({'authorization': 'Bearer $bearer', 'accept': 'application/json'});
+      if (payload != null) {
+        request.headers['content-type'] = 'application/json';
+        request.body = jsonEncode(payload);
+      }
+      res = await http.Response.fromStream(await _client.send(request));
     } on Exception {
       throw ApiException(0, 'unreachable', 'Cannot reach the platform API ($baseUrl).');
     }
-    final body = res.body.isEmpty ? null : jsonDecode(res.body);
-    if (res.statusCode >= 200 && res.statusCode < 300) return body;
-    final map = body is Map<String, dynamic> ? body : const <String, dynamic>{};
+    final decoded = res.body.isEmpty ? null : jsonDecode(res.body);
+    if (res.statusCode >= 200 && res.statusCode < 300) return decoded;
+    final map = decoded is Map<String, dynamic> ? decoded : const <String, dynamic>{};
     final message = map['message'];
     throw ApiException(
       res.statusCode,

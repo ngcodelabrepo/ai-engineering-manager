@@ -6,6 +6,7 @@ import '../api/models.dart';
 import '../auth/auth_service.dart';
 import '../config.dart';
 import '../router.dart';
+import '../screens/home_screen.dart';
 
 /// Replaced in tests (ProviderScope overrides).
 final configProvider = Provider<AppConfig>((ref) => AppConfig.fromEnvironment());
@@ -48,7 +49,12 @@ class SessionController extends AsyncNotifier<bool> {
       // Nothing of the previous user stays in memory.
       ref.invalidate(meProvider);
       ref.invalidate(projectsProvider);
+      ref.invalidate(approvalsProvider);
+      ref.invalidate(inboxProvider);
+      ref.invalidate(readinessProvider);
+      ref.invalidate(traceProvider);
       ref.invalidate(routerProvider);
+      ref.invalidate(homeTabProvider);
       state = const AsyncData(false);
     }
   }
@@ -60,4 +66,30 @@ final meProvider = FutureProvider<Me>((ref) => ref.watch(apiClientProvider).me()
 
 final projectsProvider = FutureProvider.family<List<Project>, String>(
   (ref, orgId) => ref.watch(apiClientProvider).projects(orgId),
+);
+
+/// Roles that can approve merges (the server checks too).
+const approverRoles = {'owner', 'approver'};
+
+/// Every merge waiting for a decision, in every organisation where the person can approve.
+final approvalsProvider = FutureProvider<List<MergeRequest>>((ref) async {
+  final me = await ref.watch(meProvider.future);
+  final api = ref.watch(apiClientProvider);
+  final lists = await Future.wait([
+    for (final org in me.organizations.where((o) => approverRoles.contains(o.role)))
+      api.pendingMerges(org.id, orgName: org.name),
+  ]);
+  return [for (final l in lists) ...l]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+});
+
+final inboxProvider = FutureProvider<Inbox>((ref) => ref.watch(apiClientProvider).inbox());
+
+/// Gates of a run, by (org id, run id).
+final readinessProvider = FutureProvider.family<Readiness, (String, String)>(
+  (ref, key) => ref.watch(apiClientProvider).readiness(key.$1, key.$2),
+);
+
+/// Ticket trace, by (org id, ticket id).
+final traceProvider = FutureProvider.family<TicketTrace, (String, String)>(
+  (ref, key) => ref.watch(apiClientProvider).trace(key.$1, key.$2),
 );

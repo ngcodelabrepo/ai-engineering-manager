@@ -1,7 +1,21 @@
 # AIEM mobile
 
-The companion app for AI Engineering Manager. In MB-5 it covers sign-in, your organisations and
-their projects. Approvals and alerts arrive in MB-6.
+The companion app for AI Engineering Manager:
+
+- **Approvals** (MB-6): every merge waiting for you, across the organisations where you are an owner or
+  approver. Before you decide, each one shows its **quality gates**, the **independent review**
+  (outcome, reviewer model, comments) and the **ticket trace** (acceptance criteria, runs, cost,
+  latest events). You can **approve** (the note is optional) or **reject** (the note is required).
+- **Multi-factor step-up**: the server requires MFA for decisions, exactly as on the web. When it
+  answers `mfa_required`, the app explains why and signs you in again with Auth0 using the same
+  `acr_values` the web uses, then retries the decision once. Cancelling decides nothing. Every rule
+  stays on the server: the same request re-checks the gates, the exact commit, your role and branch
+  protection.
+- **Inbox** (MB-1 notifications), with an unread badge. Opening a notification marks it read:
+  - an approval notification goes to Approvals;
+  - an escalation opens the ticket's trace;
+  - anything else says to open it on the web.
+- **Organisations and projects** (MB-5).
 
 - **Sign-in**: Auth0 Universal Login in the system browser, with PKCE. Tokens are kept by
   `auth0_flutter`'s credentials manager in the iOS Keychain or the Android Keystore, and are renewed
