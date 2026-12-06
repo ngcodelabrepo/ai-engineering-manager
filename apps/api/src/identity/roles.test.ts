@@ -15,6 +15,8 @@ const EXPECTED: Record<Permission, Role[]> = {
   "merge:approve": ["owner", "approver"],
   "deploy:production": ["owner", "approver"],
   "budget:change": ["owner"],
+  "autonomy:manage": ["owner"],
+  "autonomy:pause": ["owner", "admin", "approver"],
 };
 
 describe("role matrix", () => {
@@ -38,9 +40,12 @@ describe("role matrix", () => {
       "budget:change",
       "org:delete",
       "integrations:manage",
+      "autonomy:manage",
     ] as const) {
       expect(requiresMfa(p)).toBe(true);
     }
     expect(requiresMfa("org:read")).toBe(false);
+    // The kill switch must work in a hurry: stopping automatic merges needs no second factor.
+    expect(requiresMfa("autonomy:pause")).toBe(false);
   });
 });

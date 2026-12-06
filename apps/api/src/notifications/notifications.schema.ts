@@ -20,6 +20,7 @@ export const NOTIFICATION_KINDS = [
   "eval_regression",
   "run_failed",
   "budget_threshold",
+  "auto_merged",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export const notificationKindEnum = notifySchema.enum("kind", NOTIFICATION_KINDS);

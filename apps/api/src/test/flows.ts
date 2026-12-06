@@ -84,13 +84,14 @@ export async function openedRun(
   key: string,
   files: Record<string, string>,
   complexity: "low" | "medium" | "high" = "low",
+  opts: { branch?: string; attempt?: number } = {},
 ) {
   const ticket = t.ticket(key);
   await app.db
     .update(tickets)
     .set({ status: "review_pending", complexity })
     .where(eq(tickets.id, ticket.id));
-  const branch = `ai/${key.toLowerCase()}/change`;
+  const branch = opts.branch ?? `ai/${key.toLowerCase()}/change`;
   const headSha = gh.commit(repo.fullName, branch, files, `${key}: change`);
   const pr = await gh.createPullRequest(repo.installationId, repo.repositoryId, repo.fullName, {
     title: key,
@@ -111,7 +112,7 @@ export async function openedRun(
       orgId: t.orgId,
       projectId: t.projectId,
       ticketId: ticket.id,
-      attempt: 1,
+      attempt: opts.attempt ?? 1,
       status: "pr_opened",
       mode: "agent",
       model: [alloc.model, ...alloc.fallbacks].join(","),

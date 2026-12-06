@@ -45,6 +45,15 @@ export default async function ApprovalsPage({ params }: { params: Promise<{ orgI
             <Link href={`/orgs/${orgId}/ticket-runs/${r.ticketRunId}`}>gates and review</Link>
           </p>
           {r.error && <p className="error">{r.error}</p>}
+          {r.auto && (
+            <p>
+              <span className="tag">auto</span> Autonomous mode approved it; the merge was refused,
+              so it needs you.
+            </p>
+          )}
+          {r.autoSkipped && (
+            <p className="empty">Autonomous mode left this to you: {r.autoSkipped}.</p>
+          )}
           {canDecide && (
             <MergeDecision orgId={orgId} requestId={r.id} status={r.status} returnTo={path} />
           )}

@@ -20,6 +20,10 @@ export const PERMISSIONS = {
   "merge:approve": { mfa: true },
   "deploy:production": { mfa: true },
   "budget:change": { mfa: true },
+  /** MB-8: turn autonomous mode on, change its limits, or resume it (owner, with MFA). */
+  "autonomy:manage": { mfa: true },
+  /** MB-8: the kill switch. Stopping automatic merges is always safe, so no MFA. */
+  "autonomy:pause": { mfa: false },
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -34,8 +38,16 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "project:read",
     "project:write",
     "integrations:manage",
+    "autonomy:pause",
   ],
-  approver: ["org:read", "project:read", "decision:approve", "merge:approve", "deploy:production"],
+  approver: [
+    "org:read",
+    "project:read",
+    "decision:approve",
+    "merge:approve",
+    "deploy:production",
+    "autonomy:pause",
+  ],
   viewer: ["org:read", "project:read"],
 };
 

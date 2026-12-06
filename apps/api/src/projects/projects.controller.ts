@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Body,
   Controller,
   Get,
@@ -35,6 +36,17 @@ function optionalText(body: Json, field: string, max = 10_000): string | undefin
   return body?.[field] === undefined ? undefined : text(body, field, max);
 }
 
+/**
+ * MB-8: autonomous mode is switched on and off only through its own settings (owner, MFA, with
+ * limits), never through a plain project edit.
+ */
+function autonomousViaSettings() {
+  return new ConflictException({
+    code: "use_autonomy_settings",
+    message: "Turn autonomous mode on in the project's autonomy settings (owner, with MFA).",
+  });
+}
+
 @Controller("orgs/:orgId/projects")
 export class ProjectsController {
   constructor(@Inject(ProjectsService) private readonly projects: ProjectsService) {}
@@ -46,6 +58,7 @@ export class ProjectsController {
     if (autonomyMode !== undefined && !isAutonomyMode(autonomyMode)) {
       throw new UnprocessableEntityException("autonomyMode is invalid");
     }
+    if (autonomyMode === "autonomous") throw autonomousViaSettings();
     return this.projects.create(orgId, user.id, {
       name: text(body, "name", 200),
       description: body?.description === undefined ? undefined : String(body.description),
@@ -77,6 +90,7 @@ export class ProjectsController {
     if (autonomyMode !== undefined && !isAutonomyMode(autonomyMode)) {
       throw new UnprocessableEntityException("autonomyMode is invalid");
     }
+    if (autonomyMode === "autonomous") throw autonomousViaSettings();
     if (status !== undefined && !isProjectStatus(status)) {
       throw new UnprocessableEntityException("status is invalid");
     }

@@ -362,6 +362,10 @@ export interface MergeRequest {
   note: string | null;
   mergeCommitSha: string | null;
   error: string | null;
+  /** MB-8: approved by autonomous mode, not a person. */
+  auto: boolean;
+  /** MB-8: why autonomous mode left it to a person. */
+  autoSkipped: string | null;
   createdAt: string;
   ticket?: { key: string; title: string; planId: string };
   run?: { branch: string; prUrl: string | null; attempt: number };
@@ -587,4 +591,26 @@ export interface RiskRules {
   patterns: { name: string; level: "medium" | "high"; globs: string[] }[];
   size: { mediumLines: number; highLines: number; mediumFiles: number; highFiles: number };
   complexity: Record<"low" | "medium" | "high", "low" | "medium" | "high">;
+}
+
+/** MB-8: a project's autonomous mode. */
+export interface AutonomyView {
+  enabled: boolean;
+  paused: boolean;
+  pauseReason: string | null;
+  pausedAt: string | null;
+  dailyLimit: number;
+  minEvalScore: number;
+  evalMaxAgeDays: number;
+  enabledAt: string | null;
+  autoMergesLast24h: number;
+  recent: {
+    id: string;
+    ticketRunId: string;
+    prNumber: number;
+    status: string;
+    decidedAt: string | null;
+    key: string;
+    title: string;
+  }[];
 }
