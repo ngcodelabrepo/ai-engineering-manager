@@ -14,6 +14,7 @@ import type { BudgetLimits } from "../gateway/budget.js";
 import { BUDGET_LIMITS, GatewayService } from "../gateway/gateway.service.js";
 import { CurrentUser, RequirePermission } from "../identity/decorators.js";
 import type { GatePolicy } from "./gates.js";
+import { RiskService } from "./risk.service.js";
 import { ReviewService } from "./review.service.js";
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -24,6 +25,7 @@ export class ReviewController {
     @Inject(ReviewService) private readonly review: ReviewService,
     @Inject(GatewayService) private readonly gateway: GatewayService,
     @Inject(BUDGET_LIMITS) private readonly limits: BudgetLimits,
+    @Inject(RiskService) private readonly riskService: RiskService,
   ) {}
 
   @Get("ticket-runs/:runId/reviews")
@@ -82,6 +84,40 @@ export class ReviewController {
     @Body() body: Record<string, unknown> | undefined,
   ) {
     return this.review.closeComment(orgId, commentId, user.id, "waived", text(body?.note));
+  }
+
+  /** MB-7: the project's change-risk rules (the platform defaults unless changed). */
+  @Get("projects/:projectId/risk-rules")
+  @RequirePermission("project:read")
+  riskRules(@Param("projectId") projectId: string) {
+    return this.riskService.rules(projectId);
+  }
+
+  /**
+   * Replaces the rules ({ rules }), or goes back to the defaults ({ reset: true }). What counts as
+   * low risk decides what may merge on its own (MB-8): approvers, with MFA.
+   */
+  @Put("projects/:projectId/risk-rules")
+  @RequirePermission("merge:approve")
+  setRiskRules(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("projectId") projectId: string,
+    @Body() body: Record<string, unknown> | undefined,
+  ) {
+    return this.riskService.setRules(
+      orgId,
+      projectId,
+      user.id,
+      body?.reset === true ? null : (body?.rules ?? {}),
+    );
+  }
+
+  /** MB-7: the run's change risk at its current commit. */
+  @Get("ticket-runs/:runId/risk")
+  @RequirePermission("project:read")
+  runRisk(@Param("orgId") orgId: string, @Param("runId") runId: string) {
+    return this.review.runRisk(orgId, runId);
   }
 
   @Get("projects/:projectId/quality-gates")

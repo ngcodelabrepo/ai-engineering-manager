@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { api, handlePageError, type TicketTrace, type TraceRun } from "../../../../../lib/api";
 import { LiveRunLog } from "../../../../live-log";
+import { RiskSummary } from "../../../../risk";
 
 export const dynamic = "force-dynamic";
 
@@ -140,6 +141,7 @@ function RunSection({ orgId, run }: { orgId: string; run: TraceRun }) {
           </>
         )}
       </p>
+      {run.risk && <RiskSummary risk={run.risk} compact />}
       {run.error && <p className="error">{run.error}</p>}
       {run.escalation && <pre className="adr">{run.escalation}</pre>}
       {run.qa.status && (

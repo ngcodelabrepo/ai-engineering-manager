@@ -15,7 +15,8 @@ import { qaRunId } from "../execution/steps.js";
 import { GitHubService } from "../github/github.service.js";
 import { mergeRequests } from "../merge/merge.schema.js";
 import { plans, tickets } from "../planning/planning.schema.js";
-import { reviewComments, reviews } from "../review/review.schema.js";
+import { reviewComments, reviews, riskAssessments } from "../review/review.schema.js";
+import { riskView } from "../review/review.service.js";
 
 const ACTIVE = new Set<string>(ACTIVE_RUN_STATUSES);
 
@@ -49,7 +50,7 @@ export class TraceService {
     const none = ["00000000-0000-0000-0000-000000000000"];
     const ids = runIds.length ? runIds : none;
 
-    const [cycles, reviewRows, merges] = await Promise.all([
+    const [cycles, reviewRows, merges, risks] = await Promise.all([
       this.db
         .select()
         .from(fixCycles)
@@ -65,6 +66,12 @@ export class TraceService {
         .from(mergeRequests)
         .where(inArray(mergeRequests.ticketRunId, ids))
         .orderBy(asc(mergeRequests.createdAt)),
+      // MB-7: newest first, so the first per run is its current risk.
+      this.db
+        .select()
+        .from(riskAssessments)
+        .where(inArray(riskAssessments.ticketRunId, ids))
+        .orderBy(desc(riskAssessments.createdAt)),
     ]);
     const comments = reviewRows.length
       ? await this.db
@@ -146,6 +153,10 @@ export class TraceService {
           createdAt: run.createdAt,
           startedAt: run.startedAt,
           completedAt: run.completedAt,
+          risk: (() => {
+            const r = risks.find((x) => x.ticketRunId === run.id);
+            return r ? riskView(r) : null;
+          })(),
           qa: {
             status: run.qaStatus,
             exitCode: run.qaExitCode,

@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgSchema,
   primaryKey,
   smallint,
@@ -15,6 +16,7 @@ import { REVIEW_OUTCOMES, REVIEW_SEVERITIES } from "../agents/roles/code-reviewe
 import { organizations, users } from "../db/schema.js";
 import { uuidv7 } from "../db/uuid.js";
 import { ticketRuns } from "../execution/execution.schema.js";
+import type { RiskLevel, RiskReason, RiskRules } from "./risk.js";
 
 /** Review module (spec Parts 10.2-10.5 and 12.3): independent review and quality gates. */
 export const reviewSchema = pgSchema("review");
@@ -141,6 +143,50 @@ export const gatePolicies = reviewSchema.table("gate_policies", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * MB-7: a project's own change-risk rules (patterns, size thresholds, complexity). No row means
+ * the platform defaults (review/risk.ts DEFAULT_RISK_RULES).
+ */
+export const riskPolicies = reviewSchema.table("risk_policies", {
+  projectId: uuid("project_id").primaryKey(),
+  orgId: uuid("org_id")
+    .notNull()
+    .references(() => organizations.id),
+  rules: jsonb("rules").$type<RiskRules>().notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * MB-7: the change risk of a run's pull request at one commit, under one version of the rules
+ * (rulesHash). Recomputed when either changes; the latest is what the run shows.
+ */
+export const riskAssessments = reviewSchema.table(
+  "risk_assessments",
+  {
+    id: uuid("id").primaryKey().$defaultFn(uuidv7),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    ticketRunId: uuid("ticket_run_id")
+      .notNull()
+      .references(() => ticketRuns.id),
+    headSha: text("head_sha").notNull(),
+    rulesHash: text("rules_hash").notNull(),
+    level: text("level").$type<RiskLevel>().notNull(),
+    reasons: jsonb("reasons").$type<RiskReason[]>().notNull(),
+    files: integer("files").notNull(),
+    linesChanged: integer("lines_changed"),
+    /** Why line counts are missing, when they are (e.g. GitHub unreachable). */
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("risk_assessments_run_head_rules_idx").on(t.ticketRunId, t.headSha, t.rulesHash),
+  ],
+);
+
+export type RiskAssessmentRow = typeof riskAssessments.$inferSelect;
 export type ReviewRow = typeof reviews.$inferSelect;
 export type ReviewCommentRow = typeof reviewComments.$inferSelect;
 export type GateResultRow = typeof gateResults.$inferSelect;
