@@ -19,7 +19,8 @@ android {
         applicationId = "com.ngcodelab.aiem_mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // auth0_flutter needs Android 8.0 (API 26) or newer.
+        minSdk = maxOf(26, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -27,6 +28,11 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Auth0 sign-in callback: aiem://<domain>/android/com.ngcodelab.aiem_mobile/callback
+        // (register it on the Auth0 Native application; see apps/mobile/README.md).
+        manifestPlaceholders["auth0Domain"] =
+            (project.findProperty("auth0Domain") as String?) ?: "dev-jg3qw3lceynz55c5.us.auth0.com"
+        manifestPlaceholders["auth0Scheme"] = "aiem"
     }
 
     buildTypes {
