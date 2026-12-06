@@ -90,23 +90,23 @@ class ApiClient {
 
   Future<Object?> _get(String path) => _send('GET', path, null);
 
-  Future<Object?> _send(String method, String path, Map<String, dynamic>? body) async {
+  Future<Object?> _send(String method, String path, Map<String, dynamic>? payload) async {
     final bearer = await token();
     final http.Response res;
     try {
       final request = http.Request(method, Uri.parse('${baseUrl.replaceAll(RegExp(r'/$'), '')}$path'))
         ..headers.addAll({'authorization': 'Bearer $bearer', 'accept': 'application/json'});
-      if (body != null) {
+      if (payload != null) {
         request.headers['content-type'] = 'application/json';
-        request.body = jsonEncode(body);
+        request.body = jsonEncode(payload);
       }
       res = await http.Response.fromStream(await _client.send(request));
     } on Exception {
       throw ApiException(0, 'unreachable', 'Cannot reach the platform API ($baseUrl).');
     }
-    final body = res.body.isEmpty ? null : jsonDecode(res.body);
-    if (res.statusCode >= 200 && res.statusCode < 300) return body;
-    final map = body is Map<String, dynamic> ? body : const <String, dynamic>{};
+    final decoded = res.body.isEmpty ? null : jsonDecode(res.body);
+    if (res.statusCode >= 200 && res.statusCode < 300) return decoded;
+    final map = decoded is Map<String, dynamic> ? decoded : const <String, dynamic>{};
     final message = map['message'];
     throw ApiException(
       res.statusCode,
