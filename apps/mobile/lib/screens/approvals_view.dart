@@ -14,7 +14,14 @@ class ApprovalsView extends ConsumerWidget {
     final approvals = ref.watch(approvalsProvider);
     return approvals.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(approvalsProvider)),
+      error: (e, _) => ErrorView(
+        error: e,
+        onRetry: () {
+          // The approvals depend on the person's organisations: refresh both.
+          ref.invalidate(meProvider);
+          ref.invalidate(approvalsProvider);
+        },
+      ),
       data: (list) => RefreshIndicator(
         onRefresh: () => ref.refresh(approvalsProvider.future),
         child: ListView(

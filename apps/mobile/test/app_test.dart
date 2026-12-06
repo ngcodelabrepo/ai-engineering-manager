@@ -76,9 +76,10 @@ void main() {
     final api = FakeApi()..failWith = 500;
     await tester.pumpWidget(testApp(auth: FakeAuth(signedIn: true), api: api));
     await tester.pumpAndSettle();
-    expect(find.text('Refused by the test.'), findsOneWidget);
+    // Each tab shows the error; retry from the Approvals tab.
+    expect(find.text('Refused by the test.'), findsWidgets);
     api.failWith = null;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Try again').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('approval-mr1')), findsOneWidget);
   });

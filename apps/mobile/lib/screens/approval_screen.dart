@@ -73,10 +73,10 @@ class _ApprovalScreenState extends ConsumerState<ApprovalScreen> {
         result = await call();
       } on ApiException catch (e) {
         if (!e.mfaRequired) rethrow;
-        if (!mounted || !await _confirmMfa()) {
-          if (mounted) setState(() => _busy = false);
-          return;
-        }
+        // No spinner behind the dialog: nothing is happening until the person answers.
+        setState(() => _busy = false);
+        if (!mounted || !await _confirmMfa()) return;
+        setState(() => _busy = true);
         await ref.read(authServiceProvider).stepUp();
         result = await call();
       }
