@@ -137,6 +137,17 @@ export class ProjectsService {
     },
   ): Promise<Project> {
     const before = await this.get(orgId, projectId);
+    // MB-8: leaving autonomous mode goes through its settings too, so the two never disagree.
+    if (
+      before.autonomyMode === "autonomous" &&
+      patch.autonomyMode !== undefined &&
+      patch.autonomyMode !== "autonomous"
+    ) {
+      throw new ConflictException({
+        code: "use_autonomy_settings",
+        message: "Turn autonomous mode off in the project's autonomy settings.",
+      });
+    }
     return this.db.transaction(async (tx) => {
       const [project] = await tx
         .update(projects)

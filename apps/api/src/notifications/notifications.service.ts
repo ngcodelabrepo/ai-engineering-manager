@@ -20,6 +20,7 @@ export const KIND_PERMISSION: Record<NotificationKind, Permission> = {
   run_failed: "project:write",
   eval_regression: "models:manage",
   budget_threshold: "budget:change",
+  auto_merged: "merge:approve",
 };
 
 /** Email by default for what needs a person; failed runs only in the inbox (they retry). */
@@ -29,6 +30,8 @@ export const DEFAULT_EMAIL: Record<NotificationKind, boolean> = {
   eval_regression: true,
   run_failed: false,
   budget_threshold: true,
+  // MB-8: a change merged without a person; on by default while trust is being built.
+  auto_merged: true,
 };
 
 export const KIND_LABEL: Record<NotificationKind, string> = {
@@ -37,6 +40,7 @@ export const KIND_LABEL: Record<NotificationKind, string> = {
   eval_regression: "An evaluation score dropped",
   run_failed: "An agent run failed",
   budget_threshold: "Spending reached a budget threshold",
+  auto_merged: "A change merged on its own (autonomous mode)",
 };
 
 export const WEB_BASE_URL = Symbol("WEB_BASE_URL");

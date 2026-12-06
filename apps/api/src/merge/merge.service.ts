@@ -14,6 +14,7 @@ import { ticketRuns, type TicketRunRow } from "../execution/execution.schema.js"
 import { GitHubService } from "../github/github.service.js";
 import { tickets } from "../planning/planning.schema.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { AutonomyService } from "./autonomy.service.js";
 import { PlanningService } from "../planning/planning.service.js";
 import { reviews } from "../review/review.schema.js";
 import { ReviewService } from "../review/review.service.js";
@@ -40,6 +41,7 @@ export class MergeService implements OnModuleInit {
     @Inject(ReviewService) private readonly review: ReviewService,
     @Inject(PlanningService) private readonly planning: PlanningService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(AutonomyService) private readonly autonomy: AutonomyService,
   ) {}
 
   private readonly exclusions: Array<(run: TicketRunRow) => Promise<boolean>> = [];
@@ -111,20 +113,59 @@ export class MergeService implements OnModuleInit {
       });
       return row;
     });
-    if (created) {
-      const [ticket] = await this.db
-        .select({ key: tickets.key, title: tickets.title })
-        .from(tickets)
-        .where(eq(tickets.id, run.ticketId));
-      await this.notifications.notify({
-        orgId: run.orgId,
-        kind: "merge_approval",
-        title: `Approve merge: ${ticket?.key}: ${ticket?.title}`,
-        body: `Every quality gate passed on commit ${run.headSha!.slice(0, 7)} of pull request #${run.prNumber}. Approving merges exactly this commit.`,
-        link: `/orgs/${run.orgId}/approvals`,
-        subject: { type: "merge_request", id: created.id },
-      });
+    if (!created) return;
+    const [ticket] = await this.db
+      .select({ key: tickets.key, title: tickets.title })
+      .from(tickets)
+      .where(eq(tickets.id, run.ticketId));
+    const name = `${ticket?.key}: ${ticket?.title}`;
+
+    // MB-8: in autonomous mode, the platform may approve it itself (all conditions, or a person).
+    const verdict = await this.autonomy.consider(run, created).catch((err: unknown) => {
+      this.log.error(`autonomy check failed for run ${run.id}: ${String(err)}`);
+      return { merge: false as const, reasons: ["the autonomy check failed"] };
+    });
+    if (verdict?.merge) {
+      const [approved] = await this.db
+        .select()
+        .from(mergeRequests)
+        .where(eq(mergeRequests.id, created.id));
+      const result = await this.merge(approved!);
+      if (result.status === "merged") {
+        await this.notifications.notify({
+          orgId: run.orgId,
+          kind: "auto_merged",
+          title: `Merged on its own: ${name}`,
+          body: `Autonomous mode merged commit ${run.headSha!.slice(0, 7)} of pull request #${run.prNumber}: every gate green, risk low, the implementer's evaluation above the project's threshold.`,
+          link: `/orgs/${run.orgId}/ticket-runs/${run.id}`,
+          subject: { type: "merge_request", id: created.id },
+        });
+        return;
+      }
+      // GitHub refused (branch protection, conflicts) or the PR moved: a person takes over.
+      if (result.status === "refused") {
+        await this.notifications.notify({
+          orgId: run.orgId,
+          kind: "merge_approval",
+          title: `Automatic merge refused: ${name}`,
+          body: `Autonomous mode approved commit ${run.headSha!.slice(0, 7)}, but the merge was refused: ${result.error ?? "unknown"}. A person needs to look at it.`,
+          link: `/orgs/${run.orgId}/approvals`,
+          subject: { type: "merge_request", id: created.id },
+        });
+      }
+      return;
     }
+    const why = verdict
+      ? ` Autonomous mode left it to a person: ${verdict.reasons.join("; ")}.`
+      : "";
+    await this.notifications.notify({
+      orgId: run.orgId,
+      kind: "merge_approval",
+      title: `Approve merge: ${name}`,
+      body: `Every quality gate passed on commit ${run.headSha!.slice(0, 7)} of pull request #${run.prNumber}. Approving merges exactly this commit.${why}`,
+      link: `/orgs/${run.orgId}/approvals`,
+      subject: { type: "merge_request", id: created.id },
+    });
   }
 
   private async close(
@@ -335,7 +376,9 @@ export class MergeService implements OnModuleInit {
           lastReview
             ? `Reviewed-by: AIEM code reviewer (${lastReview.model}), ${lastReview.outcome?.replaceAll("_", " ")}`
             : "",
-          `Approved-by: ${approver?.email ?? req.decidedBy}`,
+          req.auto
+            ? "Approved-by: AIEM autonomous mode (all gates green, low risk, evaluated model)"
+            : `Approved-by: ${approver?.email ?? req.decidedBy}`,
         ]
           .filter(Boolean)
           .join("\n"),
@@ -360,7 +403,9 @@ export class MergeService implements OnModuleInit {
       await tx.update(tickets).set({ status: "merged" }).where(eq(tickets.id, run.ticketId));
       await this.audit.append(tx, {
         orgId: req.orgId,
-        actor: { type: "user", id: req.decidedBy ?? "unknown" },
+        actor: req.auto
+          ? { type: "system", id: "autonomy" }
+          : { type: "user", id: req.decidedBy ?? "unknown" },
         action: "merge.completed",
         subject: { type: "ticket_run", id: run.id },
         payload: {
@@ -368,6 +413,7 @@ export class MergeService implements OnModuleInit {
           prNumber: req.prNumber,
           headSha: req.headSha,
           mergeCommit: merged.sha,
+          auto: req.auto,
         },
       });
     });

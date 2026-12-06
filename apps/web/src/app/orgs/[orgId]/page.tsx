@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PauseAllButton } from "../../autonomy-buttons";
 import { notFound } from "next/navigation";
 import {
   api,
@@ -69,6 +70,7 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
           </>
         )}
       </p>
+      {["owner", "admin", "approver"].includes(org.role) && <PauseAllButton orgId={orgId} />}
       <section className="card" aria-label="GitHub">
         <h2>GitHub</h2>
         {!github.configured ? (

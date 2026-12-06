@@ -201,6 +201,14 @@ export default async function TicketRunPage({
                 {r.note && <span className="empty"> · “{r.note}”</span>}
               </p>
               {r.error && <p className="error">{r.error}</p>}
+              {r.auto && (
+                <p>
+                  <span className="tag">auto</span> Approved by autonomous mode.
+                </p>
+              )}
+              {r.autoSkipped && (
+                <p className="empty">Autonomous mode left this to a person: {r.autoSkipped}.</p>
+              )}
               {i === 0 && canWaive && (r.status === "pending" || r.status === "refused") && (
                 <MergeDecision
                   orgId={orgId}

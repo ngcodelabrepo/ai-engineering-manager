@@ -198,7 +198,8 @@ export default async function ProjectPage({
           </Link>
         )}
         <p>
-          <Link href={`${base}/risk`}>Change risk rules</Link>
+          <Link href={`${base}/risk`}>Change risk rules</Link> ·{" "}
+          <Link href={`${base}/autonomy`}>Autonomous mode</Link>
         </p>
       </section>
       <section className="card">

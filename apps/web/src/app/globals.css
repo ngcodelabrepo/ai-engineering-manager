@@ -257,3 +257,8 @@ textarea.code {
   font-size: 0.85rem;
   width: 100%;
 }
+
+button.danger {
+  background: #b3261e;
+  color: #fff;
+}
