@@ -349,6 +349,7 @@ export interface MergeReadiness {
   blockers: string[];
   gates: GateResult[];
   humanApprovalRequired: boolean;
+  risk?: RiskView | null;
 }
 export interface MergeRequest {
   id: string;
@@ -457,6 +458,7 @@ export interface TraceRun {
   createdAt: string;
   completedAt: string | null;
   cost: { implementationUsd: number; qaUsd: number; reviewUsd: number };
+  risk: RiskView | null;
   qa: {
     status: "passed" | "failed" | "error" | null;
     exitCode: number | null;
@@ -568,4 +570,21 @@ export interface CostView {
   byProject: { projectId: string | null; name: string; usd: number; calls: number }[];
   byRole: { role: string; usd: number; calls: number }[];
   byTicket: { ticketId: string | null; usd: number; calls: number }[];
+}
+
+/** MB-7: a pull request's change risk at one commit. */
+export interface RiskView {
+  level: "low" | "medium" | "high";
+  reasons: { rule: string; level: "low" | "medium" | "high"; detail: string }[];
+  files: number;
+  linesChanged: number | null;
+  note: string | null;
+  headSha: string;
+  assessedAt: string;
+}
+
+export interface RiskRules {
+  patterns: { name: string; level: "medium" | "high"; globs: string[] }[];
+  size: { mediumLines: number; highLines: number; mediumFiles: number; highFiles: number };
+  complexity: Record<"low" | "medium" | "high", "low" | "medium" | "high">;
 }

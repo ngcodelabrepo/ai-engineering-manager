@@ -11,6 +11,7 @@ import {
 import { MergeDecision } from "../../../../merge-buttons";
 import { CommentActions, RequestReviewButton } from "./review";
 import { LiveRunLog } from "../../../../live-log";
+import { RiskSummary } from "../../../../risk";
 import { RefreshWhileGenerating } from "../../../../refresh";
 
 export const dynamic = "force-dynamic";
@@ -136,6 +137,13 @@ export default async function TicketRunPage({
               </li>
             ))}
           </ol>
+        </section>
+      )}
+
+      {merge?.risk && (
+        <section className="card">
+          <h2>Change risk</h2>
+          <RiskSummary risk={merge.risk} />
         </section>
       )}
 

@@ -238,3 +238,22 @@ td.num {
 td.wide {
   width: 50%;
 }
+
+.tag.risk-low {
+  background: #e3f4e6;
+  color: #1d6b2c;
+}
+.tag.risk-medium {
+  background: #fff1d6;
+  color: #8a5a00;
+}
+.tag.risk-high {
+  background: #fbe0dd;
+  color: #9b2414;
+}
+
+textarea.code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  width: 100%;
+}

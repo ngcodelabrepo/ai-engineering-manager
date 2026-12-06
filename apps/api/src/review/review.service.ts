@@ -7,6 +7,8 @@ import {
   NotFoundException,
   type OnModuleInit,
 } from "@nestjs/common";
+import { RiskService } from "./risk.service.js";
+import type { RiskAssessmentRow } from "./review.schema.js";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { AgentsService } from "../agents/agents.service.js";
 import type { REVIEW_CATEGORIES } from "../agents/roles/code-reviewer.js";
@@ -85,6 +87,7 @@ export class ReviewService implements OnModuleInit {
     @Inject(AgentsService) private readonly agents: AgentsService,
     @Inject(GitHubService) private readonly github: GitHubService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(RiskService) private readonly risk: RiskService,
   ) {}
 
   onModuleInit() {
@@ -441,6 +444,11 @@ export class ReviewService implements OnModuleInit {
       );
     });
     const r = readiness(gates);
+    // MB-7: the change's risk at this commit (best effort: never blocks the gates).
+    const risk = await this.risk.assess(run).catch((err: unknown) => {
+      this.log.warn(`risk not assessed for run ${run.id}: ${String(err)}`);
+      return null;
+    });
     if (repo && run.headSha) {
       await this.github.client
         .setCommitStatus(repo, run.headSha, {
@@ -455,7 +463,23 @@ export class ReviewService implements OnModuleInit {
     for (const l of this.readinessListeners) {
       await l(run, r).catch((err: unknown) => this.log.warn(`readiness listener: ${String(err)}`));
     }
-    return { gates, ...r, humanApprovalRequired: facts?.humanApprovalRequired ?? false };
+    return {
+      gates,
+      ...r,
+      humanApprovalRequired: facts?.humanApprovalRequired ?? false,
+      risk: risk ? riskView(risk) : null,
+    };
+  }
+
+  /**
+   * MB-7: the run's change risk. An open pull request is assessed at its current commit (and
+   * rules); a closed or merged one shows its last assessment.
+   */
+  async runRisk(orgId: string, runId: string) {
+    const run = await this.run(orgId, runId);
+    const row =
+      run.status === "pr_opened" ? await this.risk.assess(run) : await this.risk.latest(run.id);
+    return row ? riskView(row) : null;
   }
 
   /** Can this run's pull request merge? (MA-13 merges only when ready.) */
@@ -468,6 +492,7 @@ export class ReviewService implements OnModuleInit {
         blockers: ["No open pull request"],
         gates: [],
         humanApprovalRequired: false,
+        risk: null,
       };
     }
     return this.refreshGates(run);
@@ -584,4 +609,17 @@ export class ReviewService implements OnModuleInit {
     );
     return { policy, ready: state.ready, review: latest ?? null, comments, failedChecks };
   }
+}
+
+/** What the API shows of a risk assessment. */
+export function riskView(r: RiskAssessmentRow) {
+  return {
+    level: r.level,
+    reasons: r.reasons,
+    files: r.files,
+    linesChanged: r.linesChanged,
+    note: r.note,
+    headSha: r.headSha,
+    assessedAt: r.createdAt,
+  };
 }

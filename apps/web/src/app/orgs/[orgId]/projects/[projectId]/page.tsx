@@ -197,6 +197,9 @@ export default async function ProjectPage({
             {repo ? "Change repository" : "Link a repository"}
           </Link>
         )}
+        <p>
+          <Link href={`${base}/risk`}>Change risk rules</Link>
+        </p>
       </section>
       <section className="card">
         <h2>Technology preferences</h2>
