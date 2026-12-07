@@ -96,14 +96,21 @@ describe("refusing languages without a sandbox image (MC-1)", () => {
   });
 
   it("says plainly that the language can't run here yet", async () => {
-    const p = await languageSandboxProblem(
-      sandbox(["aiem/sandbox-dart:1"]),
-      LANGUAGE_PROFILES.dart,
-    );
+    const p = await languageSandboxProblem(sandbox(["aiem/sandbox-go:1"]), LANGUAGE_PROFILES.go);
     expect(p).toEqual({
       code: "language_unsupported",
       message:
-        "Dart / Flutter projects can't run on this platform yet: its sandbox image aiem/sandbox-dart:1 is not built.",
+        "Go projects can't run on this platform yet: its sandbox image aiem/sandbox-go:1 is not built.",
+    });
+    // MC-2: the Flutter image has a build script now.
+    const dart = await languageSandboxProblem(
+      sandbox(["aiem/sandbox-dart:1"]),
+      LANGUAGE_PROFILES.dart,
+    );
+    expect(dart).toEqual({
+      code: "language_unsupported",
+      message:
+        'Dart / Flutter projects need the sandbox image aiem/sandbox-dart:1: run "pnpm sandbox:images && pnpm sandbox:images:dart".',
     });
   });
 

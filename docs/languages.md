@@ -27,12 +27,21 @@ Detection checks the rows in this order: a Flutter app or a Go service often car
   run may reach. `{ "language": null }` goes back to detection. Each change is audited
   (`github.repository_language_set`).
 
+## Images
+
+| Language       | Build                                             | Status                        |
+| -------------- | ------------------------------------------------- | ----------------------------- |
+| TypeScript     | `pnpm sandbox:images`                             | available                     |
+| Dart / Flutter | `pnpm sandbox:images && pnpm sandbox:images:dart` | available (MC-2)              |
+| Python, Go     | –                                                 | MC-3; runs refused until then |
+
 ## Refusals
 
 A run or evaluation of a language whose image isn't built here is refused before anything starts:
 
-> Dart / Flutter projects can't run on this platform yet: its sandbox image aiem/sandbox-dart:1 is
-> not built.
+> Go projects can't run on this platform yet: its sandbox image aiem/sandbox-go:1 is not built.
+
+A language with a build script says which command builds its image instead.
 
 (code `language_unsupported`, HTTP 503). A repository without a test command for its language
 fails the run with the hint of what is missing (for example `pubspec.yaml`).
