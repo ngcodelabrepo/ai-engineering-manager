@@ -22,7 +22,11 @@ RUN apt-get update \
  && flutter create --template=package /tmp/warm >/dev/null \
  && cd /tmp/warm && flutter test \
  && cd / && rm -rf /tmp/warm /root/.pub-cache /root/.config /root/.dart-tool /root/.flutter \
- # The only files the tool writes inside the SDK at run time: point them at writable tmpfs.
+ # Every flutter call rewrites bin/cache/engine.stamp and engine.realm. They were written above
+ # and can't change in this image, so the script that rewrites them becomes a no-op.
+ && printf '#!/usr/bin/env bash\n# AIEM sandbox: engine version fixed at image build (read-only SDK).\nexit 0\n' \
+      > "${FLUTTER_ROOT}/bin/internal/update_engine_version.sh" \
+ # The other files the tool writes inside the SDK at run time point at writable tmpfs.
  && ln -sf /tmp/flutter.lockfile "${FLUTTER_ROOT}/bin/cache/lockfile" \
  && ln -sf /tmp/flutter_version_check.stamp "${FLUTTER_ROOT}/bin/cache/flutter_version_check.stamp" \
  # The runner sets PATH itself (/usr/local/bin:/usr/bin:/bin), so the tools live there too.
