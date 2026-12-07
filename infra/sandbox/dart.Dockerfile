@@ -25,6 +25,9 @@ RUN apt-get update \
  # The only files the tool writes inside the SDK at run time: point them at writable tmpfs.
  && ln -sf /tmp/flutter.lockfile "${FLUTTER_ROOT}/bin/cache/lockfile" \
  && ln -sf /tmp/flutter_version_check.stamp "${FLUTTER_ROOT}/bin/cache/flutter_version_check.stamp" \
+ # The runner sets PATH itself (/usr/local/bin:/usr/bin:/bin), so the tools live there too.
+ && ln -s "${FLUTTER_ROOT}/bin/flutter" /usr/local/bin/flutter \
+ && ln -s "${FLUTTER_ROOT}/bin/dart" /usr/local/bin/dart \
  && flutter --version
 # Packages download into the run's own home (tmpfs) through the egress proxy.
 ENV PUB_CACHE=/home/sandbox/.pub-cache \
