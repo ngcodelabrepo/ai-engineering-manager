@@ -17,7 +17,7 @@ import { fixCycles, ticketRuns, type TicketRunRow } from "./execution.schema.js"
 import { decideNext, escalationSummary, type NextStep } from "./fix-loop.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { LiveLog } from "./live-log.js";
-import { detectTestCommand, isTestPath, prBody, qaRunId, resultLine, tail } from "./steps.js";
+import { isTestPath, prBody, qaRunId, resultLine, tail } from "./steps.js";
 import { AllocationService } from "../allocation/allocation.service.js";
 
 export type { TicketRunInput } from "./types.js";
@@ -673,10 +673,14 @@ export class ExecutionActivitiesService {
       apiUrl,
     );
     const link = await this.github.getLink(run.orgId, run.projectId);
+    // MC-1: the project's language decides the image, the package hosts and the test command.
+    const profile = await this.github.languageProfile(run.orgId, run.projectId);
+    note(`language: ${profile.label} (${profile.image})`);
 
     const session = await this.sandbox.open({
       runId: run.id,
-      allowHosts: [...this.config.allowHosts, apiHost],
+      image: profile.image,
+      allowHosts: [...(this.config.allowHosts ?? profile.allowHosts), apiHost],
       env: { GIT_TERMINAL_PROMPT: "0", AIEM_RUN_ID: run.id },
     });
     await session.writeSecret("git-token", git.token);
@@ -721,19 +725,14 @@ export class ExecutionActivitiesService {
     }
 
     // The platform decides how the project is tested, and runs it itself afterwards.
-    const pkg = (await session.readFiles("repo/package.json")).get("repo/package.json");
-    const lockfiles = await Promise.all(
-      ["pnpm-lock.yaml", "package-lock.json"].map(async (f) =>
-        (await session!.readFiles(`repo/${f}`)).size ? f : null,
-      ),
-    );
-    const testCommand = detectTestCommand(
-      pkg?.toString("utf8"),
-      lockfiles.filter(Boolean) as string[],
+    const testCommand = await profile.testCommand(async (path) =>
+      (await session.readFiles(`repo/${path}`)).get(`repo/${path}`)?.toString("utf8"),
     );
     if (!testCommand) {
       await session.close().catch(() => undefined);
-      throw new RunFailure("the repository has no test command (package.json scripts.test)");
+      throw new RunFailure(
+        `the repository has no test command for ${profile.label} (${profile.noTestsHint})`,
+      );
     }
     await session.writeFiles({ ".aiem/task.json": JSON.stringify({ ...task, testCommand }) });
     return { session, testCommand, allocation };

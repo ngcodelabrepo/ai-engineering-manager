@@ -1,3 +1,4 @@
+import { languageSandboxProblem } from "./languages.js";
 import {
   ConflictException,
   Inject,
@@ -45,6 +46,13 @@ export class ExecutionService {
   }
 
   /** What a run may spend at most: the per-run cap, within what the ticket has left. */
+  /** MC-1: refuses clearly when the project's language has no sandbox image here. */
+  private async requireLanguageSandbox(orgId: string, projectId: string) {
+    const profile = await this.github.languageProfile(orgId, projectId);
+    const problem = await languageSandboxProblem(this.sandbox, profile);
+    if (problem) throw new ServiceUnavailableException(problem);
+  }
+
   async estimate(orgId: string, ticketId: string) {
     const { ticket } = await this.ticket(orgId, ticketId);
     const [spent] = await this.db
@@ -87,9 +95,7 @@ export class ExecutionService {
         message: "Link a repository to the project first.",
       });
     }
-    const problem = await this.sandbox.check();
-    if (problem)
-      throw new ServiceUnavailableException({ code: "sandbox_unavailable", message: problem });
+    await this.requireLanguageSandbox(orgId, plan.projectId);
     const estimate = await this.estimate(orgId, ticketId);
     if (estimate.maxUsd <= 0) {
       throw new ConflictException({

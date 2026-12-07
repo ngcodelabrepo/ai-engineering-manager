@@ -7,6 +7,7 @@ import { stepUpLoginUrl } from "../lib/step-up";
 
 export interface GitHubActionState {
   error?: string;
+  saved?: boolean;
 }
 
 function fail(err: unknown, returnTo: string): GitHubActionState {
@@ -60,4 +61,26 @@ export async function unlinkRepository(
   }
   revalidatePath(path);
   return {};
+}
+
+/** MC-1: an admin overrides the detected language; null goes back to detection. */
+export async function setRepositoryLanguage(
+  orgId: string,
+  projectId: string,
+  _prev: GitHubActionState,
+  form: FormData,
+): Promise<GitHubActionState> {
+  const path = `/orgs/${orgId}/projects/${projectId}/repository`;
+  const value = String(form.get("language") ?? "");
+  try {
+    await api(`${path}/language`, {
+      method: "PUT",
+      body: { language: value === "detect" ? null : value },
+    });
+  } catch (err) {
+    return fail(err, path);
+  }
+  revalidatePath(path);
+  revalidatePath(`/orgs/${orgId}/projects/${projectId}`);
+  return { saved: true };
 }

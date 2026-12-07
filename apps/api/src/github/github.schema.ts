@@ -56,6 +56,10 @@ export const repositoryLinks = githubSchema.table(
     fullName: text("full_name").notNull(),
     defaultBranch: text("default_branch").notNull(),
     private: boolean("private").notNull(),
+    /** MC-1: the repository's language profile; null for links made before detection existed. */
+    language: text("language"),
+    /** "detected" when linked or first run, "manual" after an admin chose it. */
+    languageSource: text("language_source"),
     linkedBy: uuid("linked_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

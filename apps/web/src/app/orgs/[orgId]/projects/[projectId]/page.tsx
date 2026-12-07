@@ -187,7 +187,11 @@ export default async function ProjectPage({
         <h2>Repository</h2>
         {repo ? (
           <p>
-            <strong>{repo.fullName}</strong> <span className="tag">{repo.defaultBranch}</span>
+            <strong>{repo.fullName}</strong> <span className="tag">{repo.defaultBranch}</span>{" "}
+            <span className="tag" aria-label="Language">
+              {repo.profile.label}
+              {repo.languageSource === "manual" ? " (set by an admin)" : ""}
+            </span>
           </p>
         ) : (
           <p className="empty">No repository linked.</p>

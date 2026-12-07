@@ -11,10 +11,12 @@ import {
   Post,
   Put,
   Req,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import type { HttpRequest as Request } from "./http-types.js";
 import type { User } from "../db/schema.js";
 import { CurrentUser, RequirePermission } from "../identity/decorators.js";
+import { isLanguage, LANGUAGES, profileFor } from "../execution/languages.js";
 import { GitHubService } from "./github.service.js";
 
 /** Public base URL of this API as the caller reached it, e.g. http://127.0.0.1:3001/api/v1. */
@@ -68,7 +70,17 @@ export class GitHubController {
   async getLink(@Param("orgId") orgId: string, @Param("projectId") projectId: string) {
     const link = await this.github.getLink(orgId, projectId);
     if (!link) throw new NotFoundException("This project has no linked repository.");
-    return link;
+    const profile = profileFor(link.language);
+    return {
+      ...link,
+      // What runs will use: the recorded language, or TypeScript for a link not yet detected.
+      profile: {
+        language: profile.language,
+        label: profile.label,
+        image: profile.image,
+        allowHosts: profile.allowHosts,
+      },
+    };
   }
 
   @Put("projects/:projectId/repository")
@@ -85,6 +97,26 @@ export class GitHubController {
       throw new BadRequestException("installationId and repositoryId are required");
     }
     return this.github.link(orgId, projectId, user.id, installationId, repositoryId);
+  }
+
+  /**
+   * MC-1: overrides the detected language (admins and owners, with MFA: the language decides the
+   * sandbox image and which package hosts runs may reach). `{ language: null }` re-detects.
+   */
+  @Put("projects/:projectId/repository/language")
+  @RequirePermission("integrations:manage")
+  setLanguage(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("projectId") projectId: string,
+    @Body() body: Record<string, unknown> | undefined,
+  ) {
+    const language = body?.language;
+    if (language === null) return this.github.redetectLanguage(orgId, projectId, user.id);
+    if (!isLanguage(language)) {
+      throw new UnprocessableEntityException(`language must be one of ${LANGUAGES.join(", ")}`);
+    }
+    return this.github.setLanguage(orgId, projectId, user.id, language);
   }
 
   @Delete("projects/:projectId/repository")

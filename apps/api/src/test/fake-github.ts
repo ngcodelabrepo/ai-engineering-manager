@@ -217,6 +217,17 @@ export class FakeGitHub implements GitHubApp {
     return { number, url: created.url };
   }
 
+  async listRootFiles(repo: RepoRef, ref: string): Promise<string[]> {
+    this.tokenRequests.push({
+      installationId: repo.installationId,
+      repositoryId: repo.repositoryId,
+      permissions: { contents: "read", metadata: "read" },
+    });
+    return git(["--git-dir", this.barePath(repo.fullName), "ls-tree", "--name-only", ref])
+      .split("\n")
+      .filter(Boolean);
+  }
+
   async pullRequestFiles(repo: RepoRef, number: number): Promise<PullRequestFile[]> {
     const pr = this.pulls.find((p) => p.number === number && p.fullName === repo.fullName);
     if (!pr) throw new Error("GitHub 404: pull request not found");

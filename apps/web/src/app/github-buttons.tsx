@@ -1,9 +1,11 @@
 "use client";
 
 import { useActionState } from "react";
+import { LANGUAGES, type Language } from "../lib/languages";
 import {
   connectGitHub,
   linkRepository,
+  setRepositoryLanguage,
   unlinkRepository,
   type GitHubActionState,
 } from "./github-actions";
@@ -68,6 +70,42 @@ export function UnlinkRepoButton({ orgId, projectId }: { orgId: string; projectI
       <button type="submit" disabled={pending}>
         {pending ? "Unlinking…" : "Unlink repository"}
       </button>
+      <Errors state={state} />
+    </form>
+  );
+}
+
+/** MC-1: choose the project's language when detection got it wrong (admins, with MFA). */
+export function LanguageForm(props: {
+  orgId: string;
+  projectId: string;
+  language: Language | null;
+  source: "detected" | "manual" | null;
+}) {
+  const [state, action, pending] = useActionState<GitHubActionState, FormData>(
+    setRepositoryLanguage.bind(null, props.orgId, props.projectId),
+    {},
+  );
+  return (
+    <form action={action} className="form" aria-label="Language">
+      <label>
+        Language
+        <select
+          name="language"
+          defaultValue={props.source === "manual" && props.language ? props.language : "detect"}
+        >
+          <option value="detect">Detect from the repository</option>
+          {LANGUAGES.map((l) => (
+            <option key={l.value} value={l.value}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" disabled={pending}>
+        {pending ? "Saving…" : "Save language"}
+      </button>
+      {state.saved && <p role="status">Language saved.</p>}
       <Errors state={state} />
     </form>
   );

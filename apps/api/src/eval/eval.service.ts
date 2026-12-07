@@ -1,3 +1,4 @@
+import { languageSandboxProblem } from "../execution/languages.js";
 import {
   BadRequestException,
   ConflictException,
@@ -200,9 +201,14 @@ export class EvalService implements OnModuleInit {
       });
     }
     // Reviewer suites only review pull requests: no sandbox needed.
-    const problem = suite.kind === "review" ? null : await this.sandbox.check();
-    if (problem)
-      throw new ServiceUnavailableException({ code: "sandbox_unavailable", message: problem });
+    const problem =
+      suite.kind === "review"
+        ? null
+        : await languageSandboxProblem(
+            this.sandbox,
+            await this.github.languageProfile(orgId, link.projectId),
+          );
+    if (problem) throw new ServiceUnavailableException(problem);
     const estimate = this.estimate(suite);
     if (estimate.live && !confirm) {
       throw new ConflictException({

@@ -1,0 +1,72 @@
+{
+  "milestone": "MC More languages",
+  "description": "Agents implement, test, review and evaluate work in Flutter/Dart, Python and Go projects, not only TypeScript: language profiles, sandbox images, static analysis, a Flutter developer role and evaluation suites per language",
+  "tickets": [
+    {
+      "id": "MC-1",
+      "title": "Language profiles: detection, test command, sandbox image and egress per language",
+      "size": "M",
+      "depends": [],
+      "acceptance": [
+        "Profiles for TypeScript/Node, Dart/Flutter, Python and Go, each with how to detect it from the repository, how to test it, its sandbox image and the package hosts it may reach",
+        "A project's language is detected when its repository is linked, shown on the project, and can be overridden by an admin",
+        "Runs, fix cycles and QA use the project's profile; a language without a sandbox image is refused with a clear message instead of failing in the sandbox"
+      ]
+    },
+    {
+      "id": "MC-2",
+      "title": "Shared sandbox base and a Flutter/Dart image",
+      "size": "M",
+      "depends": ["MC-1"],
+      "acceptance": [
+        "A base image holds what every language needs (Node for the Agent SDK, the runner, git); language images build on it",
+        "A Flutter stable image runs as the unprivileged sandbox user with the same hardening (read-only root, no capabilities)",
+        "On real Docker in CI, a scripted run on a sample Flutter package fetches packages only through the egress allow-list and passes flutter test"
+      ]
+    },
+    {
+      "id": "MC-3",
+      "title": "Python and Go sandbox images",
+      "size": "M",
+      "depends": ["MC-2"],
+      "acceptance": [
+        "Python (pytest; pip or uv with the lockfile when present) and Go (go test with the module proxy) images on the shared base",
+        "Egress limited to each language's package hosts",
+        "On real Docker in CI, scripted runs on sample Python and Go repositories pass their tests"
+      ]
+    },
+    {
+      "id": "MC-4",
+      "title": "Static analysis gate per language",
+      "size": "M",
+      "depends": ["MC-1"],
+      "acceptance": [
+        "Each profile names its analysis command (flutter analyze, the project's lint script, ruff when configured, go vet); the platform runs it after the tests",
+        "New quality gate \"analysis\" with policy required / advisory / off per project; findings feed the fix loop like failing tests",
+        "Shown on the run page and the trace; skipped with a reason when the repository has no analyser"
+      ]
+    },
+    {
+      "id": "MC-5",
+      "title": "Flutter developer agent role",
+      "size": "M",
+      "depends": ["MC-1", "MC-2"],
+      "acceptance": [
+        "An implementer configuration for Dart/Flutter: idiomatic null-safe Dart, widget and unit tests, and the project's conventions (state management, routing) taken from its locked architecture",
+        "Tickets of Flutter projects are assigned to it; QA and review instructions are language-aware",
+        "Allocated like other implementers (Tier 2-3 by complexity, reviewer one tier above)"
+      ]
+    },
+    {
+      "id": "MC-6",
+      "title": "Evaluation suites for Flutter and Python",
+      "size": "M",
+      "depends": ["MC-2", "MC-3", "MC-5"],
+      "acceptance": [
+        "Sample Flutter and Python repositories with tickets that have known acceptance criteria",
+        "Suites scored per role and model with the existing regression alert",
+        "Scripted runs of both suites pass on real Docker in CI"
+      ]
+    }
+  ]
+}

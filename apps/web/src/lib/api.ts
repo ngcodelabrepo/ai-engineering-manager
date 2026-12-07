@@ -1,6 +1,7 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { getApiToken } from "./session";
+import type { Language } from "./languages";
 import { loginUrl, stepUpLoginUrl } from "./step-up";
 
 export class ApiError extends Error {
@@ -253,6 +254,11 @@ export interface RepositoryLink {
   private: boolean;
   githubRepoId: number;
   createdAt: string;
+  /** MC-1: null until detected (TypeScript is used meanwhile). */
+  language: Language | null;
+  languageSource: "detected" | "manual" | null;
+  /** What runs use: language, sandbox image and the package hosts they may reach. */
+  profile: { language: Language; label: string; image: string; allowHosts: string[] };
 }
 export interface TicketRun {
   id: string;
