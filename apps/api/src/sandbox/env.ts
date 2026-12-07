@@ -72,6 +72,8 @@ export function platformSecretValues(env: NodeJS.ProcessEnv = process.env): stri
     .map(([, value]) => value!);
 }
 
+const LOOPBACK = "localhost,127.0.0.1,::1";
+
 export function buildSandboxEnv(
   requested: Record<string, string>,
   secretValues: string[],
@@ -102,8 +104,10 @@ export function buildSandboxEnv(
     HTTPS_PROXY: proxyUrl,
     http_proxy: proxyUrl,
     https_proxy: proxyUrl,
-    NO_PROXY: "",
-    no_proxy: "",
+    // Loopback is the sandbox's own network namespace: test runners (flutter test, for one) talk
+    // to their own processes there. Everything else still goes through the proxy.
+    NO_PROXY: LOOPBACK,
+    no_proxy: LOOPBACK,
     // Node's own fetch honours the proxy variables only with this (Node 24+).
     NODE_USE_ENV_PROXY: "1",
     npm_config_proxy: proxyUrl,

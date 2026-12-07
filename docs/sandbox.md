@@ -10,10 +10,21 @@ container per run on the local Docker daemon (Docker Desktop on a laptop). Code 
 pnpm sandbox:images
 ```
 
-This builds `aiem/sandbox-typescript:1` (Node 24, pnpm, git) and `aiem/sandbox-egress:1`.
-Override the names with `AIEM_SANDBOX_IMAGE_TYPESCRIPT` / `AIEM_SANDBOX_IMAGE_EGRESS`. Each
-language profile has its own image name (`AIEM_SANDBOX_IMAGE_DART`, `..._PYTHON`, `..._GO`); see
-[languages.md](languages.md).
+This builds the shared base `aiem/sandbox-base:1` (Node 24+, git, the Agent SDK, the runner and the
+unprivileged `sandbox` user), the TypeScript image on top of it (`aiem/sandbox-typescript:1`, adds
+pnpm) and `aiem/sandbox-egress:1`. Every language image builds on the base (`BASE_IMAGE` build
+argument), so they share the user, the runner and the hardening.
+
+```
+pnpm sandbox:images:dart
+```
+
+builds the Flutter stable image `aiem/sandbox-dart:1` (about 2 GB; Flutter is pinned by
+`FLUTTER_VERSION`). Everything `flutter test` needs is built in, so a run only downloads its own
+packages from `pub.dev` through the egress proxy into its home folder.
+
+Override the names with `AIEM_SANDBOX_IMAGE_TYPESCRIPT` / `AIEM_SANDBOX_IMAGE_EGRESS` /
+`AIEM_SANDBOX_IMAGE_DART` (`..._PYTHON`, `..._GO` for MC-3); see [languages.md](languages.md).
 
 ## Check it on your machine
 
@@ -66,5 +77,7 @@ const result = await new SandboxRunner().run({
 - DNS queries from the sandbox go to Docker's embedded resolver; there is no separate DNS
   allow-list yet. Connections still only leave through the proxy.
 - Base images are pinned by tag; Dependabot proposes updates. Pin by digest before production.
-- Only the TypeScript image is built so far. Dart/Flutter (MC-2), Python and Go (MC-3) have
-  profiles already; their runs are refused clearly until the images exist.
+- TypeScript and Flutter/Dart images exist. Python and Go (MC-3) have profiles already; their
+  runs are refused clearly until the images exist.
+- The Flutter image runs `flutter test` only (no Android, iOS or desktop toolchains). The Flutter
+  SDK is read-only; its lock file and version-check stamp point into `/tmp`.

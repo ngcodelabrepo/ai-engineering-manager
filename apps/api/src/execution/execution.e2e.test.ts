@@ -61,7 +61,7 @@ describe("starting ticket runs", () => {
     expect(refused.status).toBe(503);
     expect(refused.body).toMatchObject({
       code: "language_unsupported",
-      message: expect.stringContaining("aiem/sandbox-dart:1 is not built"),
+      message: expect.stringContaining("pnpm sandbox:images:dart"),
     });
     // Back to what the repository is (nothing recognisable here, so TypeScript).
     await app.call("PUT", url, { token: t.mfa, body: { language: null } });

@@ -133,8 +133,11 @@ export function usesFlutter(pubspec: string): boolean {
   return /^\s+sdk:\s*["']?flutter["']?\s*$/m.test(pubspec) || /^flutter:\s*$/m.test(pubspec);
 }
 
-/** Languages whose sandbox image `pnpm sandbox:images` builds; the rest come with MC-2 and MC-3. */
-const BUILT_BY_SCRIPT: ReadonlySet<Language> = new Set(["typescript"]);
+/** The command that builds each language's sandbox image; Python and Go come with MC-3. */
+const BUILD_SCRIPT: Partial<Record<Language, string>> = {
+  typescript: "pnpm sandbox:images",
+  dart: "pnpm sandbox:images && pnpm sandbox:images:dart",
+};
 
 /**
  * Why runs of this profile can't start here, or null when they can. A missing language image is
@@ -149,8 +152,8 @@ export async function languageSandboxProblem(
   if (problem.includes(`image ${profile.image} is missing`)) {
     return {
       code: "language_unsupported",
-      message: BUILT_BY_SCRIPT.has(profile.language)
-        ? `${profile.label} projects need the sandbox image ${profile.image}: run "pnpm sandbox:images".`
+      message: BUILD_SCRIPT[profile.language]
+        ? `${profile.label} projects need the sandbox image ${profile.image}: run "${BUILD_SCRIPT[profile.language]}".`
         : `${profile.label} projects can't run on this platform yet: its sandbox image ${profile.image} is not built.`,
     };
   }

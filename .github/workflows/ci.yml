@@ -118,7 +118,7 @@ jobs:
   sandbox:
     name: Sandbox runner (real Docker)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -128,12 +128,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @aiem/shared build
-      - name: Build sandbox images
+      - name: Build sandbox images (shared base, TypeScript, egress)
         run: pnpm sandbox:images
-      - name: Sandbox and ticket-run tests (egress, secrets, timeout, limits, full pipeline)
+      - name: Build the Flutter sandbox image (MC-2)
+        run: pnpm sandbox:images:dart
+      - name: Sandbox and ticket-run tests (egress, secrets, timeout, limits, full pipeline, Flutter)
         run: pnpm --filter @aiem/api test:sandbox
         env:
           AIEM_REQUIRE_DOCKER: "1"
+          AIEM_REQUIRE_DART_IMAGE: "1"
       - name: Leftover sandbox resources on failure
         if: failure()
         run: |
