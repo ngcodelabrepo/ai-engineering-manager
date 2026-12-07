@@ -43,6 +43,8 @@ describe("sandbox environment policy", () => {
     expect(env).toContain("GIT_AUTHOR_NAME=AI");
     expect(env).toContain("HTTPS_PROXY=http://egress:3128");
     expect(env).toContain("NODE_USE_ENV_PROXY=1");
+    // Only the sandbox's own loopback skips the proxy (MC-2: flutter test talks to itself).
+    expect(env).toContain("NO_PROXY=localhost,127.0.0.1,::1");
     expect(env.some((e) => e.startsWith("ANTHROPIC"))).toBe(false);
   });
 
