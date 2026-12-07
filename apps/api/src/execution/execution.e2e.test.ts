@@ -15,14 +15,24 @@ describe("starting ticket runs", () => {
   const gh = new FakeGitHub();
   let app: Awaited<ReturnType<typeof startTestApp>>;
   let t: Awaited<ReturnType<typeof projectWithPlan>>;
-  const sandbox = { problem: "Docker is not reachable" as string | null };
+  const sandbox = {
+    problem: "Docker is not reachable" as string | null,
+    /** Images this "platform" has (MC-1). */
+    images: ["aiem/sandbox-typescript:1", "aiem/sandbox-egress:1"],
+  };
 
   beforeAll(async () => {
     gh.addInstallation(101, "acme", [{ id: 9001, name: "shop" }]);
     app = await startTestApp({
       githubApp: gh,
       modelProvider: new LiveFake(),
-      sandbox: { check: async () => sandbox.problem } as unknown as SandboxRunner,
+      sandbox: {
+        check: async (image = "aiem/sandbox-typescript:1") =>
+          sandbox.problem ??
+          (sandbox.images.includes(image)
+            ? null
+            : `image ${image} is missing: run "pnpm sandbox:images"`),
+      } as unknown as SandboxRunner,
     });
     t = await projectWithPlan(app);
   }, 60_000);
@@ -41,6 +51,20 @@ describe("starting ticket runs", () => {
     const unavailable = await start("T-1");
     expect(unavailable.status).toBe(503);
     expect(unavailable.body.code).toBe("sandbox_unavailable");
+  });
+
+  it("refuses a language this platform has no sandbox image for (MC-1)", async () => {
+    sandbox.problem = null;
+    const url = `/orgs/${t.orgId}/projects/${t.projectId}/repository/language`;
+    await app.call("PUT", url, { token: t.mfa, body: { language: "dart" } });
+    const refused = await start("T-1");
+    expect(refused.status).toBe(503);
+    expect(refused.body).toMatchObject({
+      code: "language_unsupported",
+      message: expect.stringContaining("aiem/sandbox-dart:1 is not built"),
+    });
+    // Back to what the repository is (nothing recognisable here, so TypeScript).
+    await app.call("PUT", url, { token: t.mfa, body: { language: null } });
   });
 
   it("asks before spending real credits, within the ticket's budget", async () => {

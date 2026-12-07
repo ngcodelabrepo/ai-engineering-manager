@@ -9,8 +9,11 @@ export interface ExecutionConfig {
    * there, and nothing else of the platform.
    */
   sandboxApiUrl: string;
-  /** Hosts a run may reach besides the API (package registries). */
-  allowHosts: string[];
+  /**
+   * Hosts a run may reach besides the API. Unset: the language profile's package hosts (MC-1).
+   * Set (AIEM_SANDBOX_ALLOW_HOSTS, or [] in tests): exactly these, for every language.
+   */
+  allowHosts?: string[];
   /** Agent turns per run (each turn is one model call). */
   maxTurns: number;
   timeouts: { prepareMs: number; agentMs: number; testMs: number; pushMs: number };
@@ -24,10 +27,12 @@ export function executionConfigFromEnv(
 ): ExecutionConfig {
   return {
     sandboxApiUrl: env.AIEM_SANDBOX_API_URL ?? `http://host.docker.internal:${port}/api/v1`,
-    allowHosts: (env.AIEM_SANDBOX_ALLOW_HOSTS ?? "registry.npmjs.org")
-      .split(",")
-      .map((h) => h.trim())
-      .filter(Boolean),
+    allowHosts:
+      env.AIEM_SANDBOX_ALLOW_HOSTS === undefined
+        ? undefined
+        : env.AIEM_SANDBOX_ALLOW_HOSTS.split(",")
+            .map((h) => h.trim())
+            .filter(Boolean),
     maxTurns: Number(env.AIEM_AGENT_MAX_TURNS ?? 60),
     timeouts: {
       prepareMs: 5 * 60_000,

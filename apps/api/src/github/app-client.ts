@@ -148,6 +148,8 @@ export interface GitHubApp {
     branch: string,
   ): Promise<void>;
   listInstallationRepositories(installationId: number): Promise<GitHubRepository[]>;
+  /** MC-1: names of the files and folders at the root of a branch (contents: read). */
+  listRootFiles(repo: RepoRef, ref: string): Promise<string[]>;
   repoToken(
     installationId: number,
     repositoryId: number,
@@ -208,6 +210,9 @@ export class UnconfiguredGitHubApp implements GitHubApp {
     return Promise.reject(new GitHubNotConfigured());
   }
   mergePullRequest(): Promise<{ sha: string }> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  listRootFiles(): Promise<string[]> {
     return Promise.reject(new GitHubNotConfigured());
   }
   repoToken(): Promise<RepoToken> {
@@ -605,6 +610,18 @@ export class GitHubAppClient implements GitHubApp {
       if (r.repositories.length < 100) break;
     }
     return repos;
+  }
+
+  async listRootFiles(repo: RepoRef, ref: string): Promise<string[]> {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      contents: "read",
+      metadata: "read",
+    });
+    const rows = await this.request<{ name: string }[]>(
+      `/repos/${repo.fullName}/contents/?ref=${encodeURIComponent(ref)}`,
+      { token },
+    );
+    return Array.isArray(rows) ? rows.map((r) => r.name) : [];
   }
 
   async repoToken(installationId: number, repositoryId: number, permissions: RepoPermissions) {

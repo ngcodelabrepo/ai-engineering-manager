@@ -39,6 +39,12 @@ describe("GitHub App: install, link, webhooks", () => {
     gh.addInstallation(101, "ngcodelabrepo", [
       { id: 9001, name: "aiem-sandbox" },
       { id: 9002, name: "second" },
+      {
+        id: 9003,
+        name: "flutter-app",
+        files: { "pubspec.yaml": "name: app\n", "package.json": "{}" },
+      },
+      { id: 9004, name: "unknown", files: { "README.md": "hi" } },
     ]);
     gh.addInstallation(202, "someone-else", [{ id: 9100, name: "theirs" }]);
     app = await startTestApp({ githubApp: gh, githubWebhookSecret: secret });
@@ -119,6 +125,8 @@ describe("GitHub App: install, link, webhooks", () => {
     expect(repos.body.map((r: { fullName: string }) => r.fullName)).toEqual([
       "ngcodelabrepo/aiem-sandbox",
       "ngcodelabrepo/second",
+      "ngcodelabrepo/flutter-app",
+      "ngcodelabrepo/unknown",
     ]);
     const foreign = await app.call("PUT", `/orgs/${orgId}/projects/${projectId}/repository`, {
       token: mfa,
@@ -153,6 +161,76 @@ describe("GitHub App: install, link, webhooks", () => {
         })
       ).status,
     ).toBe(403);
+  });
+
+  it("detects the language when linking, and lets an admin override it (MC-1)", async () => {
+    const p = (
+      await app.call("POST", `/orgs/${orgId}/projects`, { token: owner, body: { name: "Lang" } })
+    ).body.id;
+    const linked = await app.call("PUT", `/orgs/${orgId}/projects/${p}/repository`, {
+      token: mfa,
+      body: { installationId, repositoryId: 9003 },
+    });
+    // pubspec.yaml wins over a tooling package.json.
+    expect(linked.body).toMatchObject({ language: "dart", languageSource: "detected" });
+    const shown = await app.call("GET", `/orgs/${orgId}/projects/${p}/repository`, {
+      token: viewer,
+    });
+    expect(shown.body.profile).toMatchObject({
+      language: "dart",
+      label: "Dart / Flutter",
+      image: "aiem/sandbox-dart:1",
+      allowHosts: ["pub.dev", "storage.googleapis.com"],
+    });
+    // Detection reads root files with a read-only token for that repository.
+    expect(gh.tokenRequests).toContainEqual({
+      installationId: 101,
+      repositoryId: 9003,
+      permissions: { contents: "read", metadata: "read" },
+    });
+
+    const url = `/orgs/${orgId}/projects/${p}/repository/language`;
+    expect((await app.call("PUT", url, { token: viewer, body: { language: "go" } })).status).toBe(
+      403,
+    );
+    expect((await app.call("PUT", url, { token: owner, body: { language: "go" } })).body.code).toBe(
+      "mfa_required",
+    );
+    expect(
+      (await app.call("PUT", url, { token: adminMfa, body: { language: "cobol" } })).status,
+    ).toBe(422);
+    const set = await app.call("PUT", url, { token: adminMfa, body: { language: "python" } });
+    expect(set.body).toMatchObject({ language: "python", languageSource: "manual" });
+    const again = await app.call("GET", `/orgs/${orgId}/projects/${p}/repository`, {
+      token: viewer,
+    });
+    expect(again.body.profile.allowHosts).toEqual(["pypi.org", "files.pythonhosted.org"]);
+    const back = await app.call("PUT", url, { token: adminMfa, body: { language: null } });
+    expect(back.body).toMatchObject({ language: "dart", languageSource: "detected" });
+    const audit = await app.call("GET", `/orgs/${orgId}/audit?limit=50`, { token: owner });
+    const entries = (audit.body.items ?? audit.body) as { action: string; payload: unknown }[];
+    expect(
+      entries.filter((e) => e.action === "github.repository_language_set").map((e) => e.payload),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ from: "dart", to: "python" }),
+        expect.objectContaining({ from: "python", to: "dart", detected: true }),
+      ]),
+    );
+
+    // Nothing recognisable: unknown, and runs fall back to TypeScript.
+    const p2 = (
+      await app.call("POST", `/orgs/${orgId}/projects`, { token: owner, body: { name: "Unk" } })
+    ).body.id;
+    const unk = await app.call("PUT", `/orgs/${orgId}/projects/${p2}/repository`, {
+      token: mfa,
+      body: { installationId, repositoryId: 9004 },
+    });
+    expect(unk.body).toMatchObject({ language: null, languageSource: null });
+    expect(
+      (await app.call("GET", `/orgs/${orgId}/projects/${p2}/repository`, { token: viewer })).body
+        .profile.language,
+    ).toBe("typescript");
   });
 
   it("verifies webhook signatures and stores each delivery once", async () => {

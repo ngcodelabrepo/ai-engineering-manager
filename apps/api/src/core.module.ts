@@ -93,7 +93,6 @@ export class CoreModule {
           provide: EXECUTION_CONFIG,
           useValue: deps.execution ?? {
             sandboxApiUrl: "http://host.docker.internal:3001/api/v1",
-            allowHosts: ["registry.npmjs.org"],
             maxTurns: 60,
             timeouts: { prepareMs: 300_000, agentMs: 1_800_000, testMs: 900_000, pushMs: 300_000 },
           },

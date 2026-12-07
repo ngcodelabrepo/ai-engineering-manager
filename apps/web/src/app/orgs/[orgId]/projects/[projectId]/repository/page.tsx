@@ -7,7 +7,7 @@ import {
   type GitHubRepo,
   type RepositoryLink,
 } from "../../../../../../lib/api";
-import { LinkRepoButton, UnlinkRepoButton } from "../../../../../github-buttons";
+import { LanguageForm, LinkRepoButton, UnlinkRepoButton } from "../../../../../github-buttons";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +54,33 @@ export default async function RepositoryPage({
             push only to branches under <code>ai/</code>; only the platform merges.
           </p>
           <UnlinkRepoButton orgId={orgId} projectId={projectId} />
+        </section>
+      )}
+      {link && (
+        <section className="card" aria-label="Language profile">
+          <h2>Language</h2>
+          <p>
+            Runs use <strong>{link.profile.label}</strong>
+            {link.languageSource === "manual"
+              ? " (chosen by an admin)."
+              : link.language
+                ? " (detected from the repository)."
+                : " (nothing recognisable was found, so TypeScript is used)."}{" "}
+            Sandbox image <code>{link.profile.image}</code>; package hosts{" "}
+            {link.profile.allowHosts.map((h, i) => (
+              <span key={h}>
+                {i > 0 && ", "}
+                <code>{h}</code>
+              </span>
+            ))}
+            .
+          </p>
+          <LanguageForm
+            orgId={orgId}
+            projectId={projectId}
+            language={link.language}
+            source={link.languageSource}
+          />
         </section>
       )}
       {!github.configured && (

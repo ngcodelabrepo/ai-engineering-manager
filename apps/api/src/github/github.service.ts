@@ -11,6 +11,12 @@ import {
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { AuditService } from "../audit/audit.service.js";
 import { DB, type Db } from "../db/client.js";
+import {
+  detectLanguage,
+  profileFor,
+  type Language,
+  type LanguageProfile,
+} from "../execution/languages.js";
 import { ProjectsService } from "../projects/projects.service.js";
 import {
   GITHUB_APP,
@@ -210,6 +216,14 @@ export class GitHubService {
     );
     if (!repo)
       throw new UnprocessableEntityException("That repository is not part of this installation.");
+    // MC-1: recognise the language from the default branch's root files. A failure here leaves it
+    // unknown; the first run detects it again.
+    const language = await this.detect({
+      installationId: inst.githubInstallationId,
+      repositoryId: repo.id,
+      fullName: repo.fullName,
+      defaultBranch: repo.defaultBranch,
+    });
     return this.db.transaction(async (tx) => {
       const [taken] = await tx
         .select()
@@ -229,6 +243,8 @@ export class GitHubService {
           fullName: repo.fullName,
           defaultBranch: repo.defaultBranch,
           private: repo.private,
+          language,
+          languageSource: language ? "detected" : null,
           linkedBy: userId,
         })
         .returning();
@@ -237,7 +253,7 @@ export class GitHubService {
         actor: { type: "user", id: userId },
         action: "github.repository_linked",
         subject: { type: "project", id: projectId },
-        payload: { repository: repo.fullName, githubRepoId: repo.id },
+        payload: { repository: repo.fullName, githubRepoId: repo.id, language },
       });
       return row!;
     });
@@ -467,6 +483,89 @@ export class GitHubService {
       }),
     );
     return { ...opened, repository: row.link.fullName, base: row.link.defaultBranch };
+  }
+
+  /** Detects a repository's language; null when it can't be read or nothing matches. */
+  private async detect(ref: {
+    installationId: number;
+    repositoryId: number;
+    fullName: string;
+    defaultBranch: string;
+  }): Promise<Language | null> {
+    try {
+      return detectLanguage(await this.app.listRootFiles(ref, ref.defaultBranch));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * MC-1: the language profile runs of this project use. A link made before detection existed is
+   * detected now and remembered; when that is impossible the project is treated as TypeScript,
+   * which is what every run used before.
+   */
+  async languageProfile(orgId: string, projectId: string): Promise<LanguageProfile> {
+    const link = await this.getLink(orgId, projectId);
+    if (!link)
+      throw new ConflictException({ code: "no_repository", message: "Link a repository first." });
+    if (link.language) return profileFor(link.language);
+    const ref = await this.repoRef(orgId, projectId);
+    const detected = ref ? await this.detect(ref) : null;
+    if (detected) {
+      await this.db
+        .update(repositoryLinks)
+        .set({ language: detected, languageSource: "detected" })
+        .where(and(eq(repositoryLinks.id, link.id), isNull(repositoryLinks.language)));
+    }
+    return profileFor(detected);
+  }
+
+  /** An admin's choice of language, when detection got it wrong. */
+  async setLanguage(orgId: string, projectId: string, userId: string, language: Language) {
+    return this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select()
+        .from(repositoryLinks)
+        .where(and(eq(repositoryLinks.orgId, orgId), eq(repositoryLinks.projectId, projectId)));
+      if (!before) throw new NotFoundException("This project has no linked repository.");
+      const [row] = await tx
+        .update(repositoryLinks)
+        .set({ language, languageSource: "manual" })
+        .where(eq(repositoryLinks.id, before.id))
+        .returning();
+      await this.audit.append(tx, {
+        orgId,
+        actor: { type: "user", id: userId },
+        action: "github.repository_language_set",
+        subject: { type: "project", id: projectId },
+        payload: { from: before.language, to: language, repository: before.fullName },
+      });
+      return row!;
+    });
+  }
+
+  /** Back to the detected language (re-detected from the repository now). */
+  async redetectLanguage(orgId: string, projectId: string, userId: string) {
+    const link = await this.getLink(orgId, projectId);
+    if (!link) throw new NotFoundException("This project has no linked repository.");
+    const ref = await this.repoRef(orgId, projectId);
+    if (!ref) throw new ServiceUnavailableException("The repository can't be reached right now.");
+    const detected = await this.detect(ref);
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(repositoryLinks)
+        .set({ language: detected, languageSource: detected ? "detected" : null })
+        .where(eq(repositoryLinks.id, link.id))
+        .returning();
+      await this.audit.append(tx, {
+        orgId,
+        actor: { type: "user", id: userId },
+        action: "github.repository_language_set",
+        subject: { type: "project", id: projectId },
+        payload: { from: link.language, to: detected, detected: true, repository: link.fullName },
+      });
+      return row!;
+    });
   }
 
   /** The project's repository as the App sees it, or null when none is usable. */

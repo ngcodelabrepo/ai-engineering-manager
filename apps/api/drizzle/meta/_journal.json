@@ -169,6 +169,13 @@
       "when": 1796579284287,
       "tag": "0023_autonomous_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796623159502,
+      "tag": "0024_language_profiles",
+      "breakpoints": true
     }
   ]
 }

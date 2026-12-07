@@ -5,6 +5,10 @@ import { readTar, safeRelative, writeTar } from "./tar.js";
 
 export const SANDBOX_IMAGES = {
   typescript: process.env.AIEM_SANDBOX_IMAGE_TYPESCRIPT ?? "aiem/sandbox-typescript:1",
+  /** MC-1: one image per language profile (built by MC-2 and MC-3). */
+  dart: process.env.AIEM_SANDBOX_IMAGE_DART ?? "aiem/sandbox-dart:1",
+  python: process.env.AIEM_SANDBOX_IMAGE_PYTHON ?? "aiem/sandbox-python:1",
+  go: process.env.AIEM_SANDBOX_IMAGE_GO ?? "aiem/sandbox-go:1",
   egress: process.env.AIEM_SANDBOX_IMAGE_EGRESS ?? "aiem/sandbox-egress:1",
 } as const;
 
