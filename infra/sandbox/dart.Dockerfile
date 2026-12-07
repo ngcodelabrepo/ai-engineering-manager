@@ -23,7 +23,9 @@ RUN apt-get update \
  # packages) at build time, so nothing under the SDK is written or downloaded while a run works.
  && flutter create --template=package /tmp/warm >/dev/null \
  && cd /tmp/warm && flutter test \
- && cd / && rm -rf /tmp/warm /root/.config /root/.dart-tool /root/.flutter \
+ # (HOME is /home/sandbox from the base, so the tool's settings landed there; a run's home is
+ # a fresh tmpfs anyway.)
+ && cd / && rm -rf /tmp/warm /home/sandbox/.config /home/sandbox/.dart-tool /home/sandbox/.flutter \
  # iOS USB tools only download on macOS, so on Linux their folders never exist and the tool
  # "updates" them (rewriting stamps) on every call. Give them their empty folders.
  && for a in libimobiledevice libusbmuxd libplist openssl libimobiledeviceglue ios-deploy; do \
