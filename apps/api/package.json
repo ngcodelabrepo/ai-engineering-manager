@@ -17,7 +17,7 @@
     "worker": "node dist/worker.js",
     "test:integration": "vitest run integration",
     "test:github-live": "set -a && . ../../.env && set +a && AIEM_GITHUB_LIVE=1 GITHUB_TEST_REPO=${GITHUB_TEST_REPO:-ngcodelabrepo/aiem-sandbox} vitest run github.live",
-    "test:sandbox": "vitest run sandbox.docker",
+    "test:sandbox": "vitest run sandbox.docker --no-file-parallelism",
     "eval:sample": "set -a && . ../../.env && set +a && AIEM_SAMPLE_EVAL=1 GITHUB_TEST_REPO=${GITHUB_TEST_REPO:-ngcodelabrepo/aiem-sandbox} vitest run sample.live"
   },
   "dependencies": {

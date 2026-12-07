@@ -1,5 +1,7 @@
 /** MC-2: a tiny Flutter package (one widget, one widget test) for the sandbox tests. */
 export const FLUTTER_SAMPLE: Record<string, string> = {
+  // As in any Flutter repository: what `flutter test` generates is not committed.
+  ".gitignore": ".dart_tool/\nbuild/\npubspec.lock\n",
   "pubspec.yaml": `name: greeting
 description: A tiny Flutter package for the AIEM sandbox tests.
 publish_to: none
