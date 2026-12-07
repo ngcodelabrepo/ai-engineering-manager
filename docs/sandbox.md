@@ -24,7 +24,8 @@ builds the Flutter stable image `aiem/sandbox-dart:1` (about 2 GB; Flutter is pi
 packages from `pub.dev` through the egress proxy into its home folder.
 
 Override the names with `AIEM_SANDBOX_IMAGE_TYPESCRIPT` / `AIEM_SANDBOX_IMAGE_EGRESS` /
-`AIEM_SANDBOX_IMAGE_DART` (`..._PYTHON`, `..._GO` for MC-3); see [languages.md](languages.md).
+`AIEM_SANDBOX_IMAGE_DART` / `..._PYTHON` / `..._GO`. `pnpm sandbox:images:python` and
+`pnpm sandbox:images:go` build the Python and Go images; see [languages.md](languages.md).
 
 ## Check it on your machine
 
@@ -77,7 +78,7 @@ const result = await new SandboxRunner().run({
 - DNS queries from the sandbox go to Docker's embedded resolver; there is no separate DNS
   allow-list yet. Connections still only leave through the proxy.
 - Base images are pinned by tag; Dependabot proposes updates. Pin by digest before production.
-- TypeScript and Flutter/Dart images exist. Python and Go (MC-3) have profiles already; their
-  runs are refused clearly until the images exist.
+- Images exist for TypeScript, Flutter/Dart, Python and Go. Python uses Debian's Python 3
+  (3.11); a project that needs a newer Python fails its install with pip's or uv's own message.
 - The Flutter image runs `flutter test` only (no Android, iOS or desktop toolchains). The Flutter
   SDK is read-only; its lock file and version-check stamp point into `/tmp`.

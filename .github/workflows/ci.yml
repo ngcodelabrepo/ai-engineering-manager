@@ -132,11 +132,14 @@ jobs:
         run: pnpm sandbox:images
       - name: Build the Flutter sandbox image (MC-2)
         run: pnpm sandbox:images:dart
-      - name: Sandbox and ticket-run tests (egress, secrets, timeout, limits, full pipeline, Flutter)
+      - name: Build the Python and Go sandbox images (MC-3)
+        run: pnpm sandbox:images:python && pnpm sandbox:images:go
+      - name: Sandbox and ticket-run tests (egress, secrets, timeout, limits, full pipeline, Flutter, Python, Go)
         run: pnpm --filter @aiem/api test:sandbox
         env:
           AIEM_REQUIRE_DOCKER: "1"
           AIEM_REQUIRE_DART_IMAGE: "1"
+          AIEM_REQUIRE_LANGUAGE_IMAGES: "1"
       - name: Leftover sandbox resources on failure
         if: failure()
         run: |
