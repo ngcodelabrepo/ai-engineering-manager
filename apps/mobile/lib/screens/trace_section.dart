@@ -99,7 +99,8 @@ class TraceSection extends StatelessWidget {
         for (final run in trace.runs)
           Text(
             'Run ${run.attempt}: ${run.status.replaceAll('_', ' ')} on ${run.branch}'
-            '${run.qaStatus == null ? '' : ' · QA ${run.qaStatus}'}',
+            '${run.qaStatus == null ? '' : ' · QA ${run.qaStatus}'}'
+            '${run.analysisStatus == null ? '' : ' · analysis ${run.analysisStatus}'}',
           ),
         const SizedBox(height: 8),
         Text('Latest events', style: Theme.of(context).textTheme.titleSmall),

@@ -105,6 +105,8 @@ export interface FixTask {
   previousFailure: string | null;
   /** MB-4: the QA agent's tests fail; the implementation should be fixed to pass them. */
   qaFailure?: { command: string; output: string; files: string[] } | null;
+  /** MC-4: the static analyser's findings (required analysis). */
+  analysisFailure?: { command: string; output: string } | null;
 }
 
 /** The gateway run id of a ticket run's QA agent: its own per-run cap, the same ticket cap. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  analysisGate,
   qaGate,
   ciGates,
   commentableLines,
@@ -94,6 +95,7 @@ describe("merge policy", () => {
       ignoredChecks: ["flaky"],
       maxFixCycles: 3,
       qa: "required",
+      analysis: "advisory",
     });
     expect(normalisePolicy({ maxFixCycles: 99 }).maxFixCycles).toBe(10);
     expect(normalisePolicy({ maxFixCycles: -1 }).maxFixCycles).toBe(0);
@@ -198,5 +200,68 @@ describe("QA gate (MB-4)", () => {
       status: "skipped",
       critical: false,
     });
+  });
+});
+
+describe("static analysis gate (MC-4)", () => {
+  const run = (o: Partial<Parameters<typeof analysisGate>[0]> = {}) => ({
+    analysisStatus: null,
+    analysisCommand: null,
+    analysisExitCode: null,
+    analysisSummary: null,
+    ...o,
+  });
+  const failed = run({
+    analysisStatus: "failed",
+    analysisCommand: "go vet ./...",
+    analysisExitCode: 1,
+  });
+
+  it("is advisory by default: shown, never blocking", () => {
+    const policy = normalisePolicy({});
+    expect(policy.analysis).toBe("advisory");
+    const gate = analysisGate(failed, policy);
+    expect(gate).toMatchObject({
+      key: "analysis",
+      status: "failed",
+      critical: false,
+      summary: "go vet ./...: findings (exit 1) (advisory)",
+    });
+    expect(readiness([gate]).ready).toBe(true);
+  });
+
+  it("blocks the merge when required, and passes without findings", () => {
+    const policy = normalisePolicy({ analysis: "required" });
+    expect(readiness([analysisGate(failed, policy)])).toMatchObject({
+      ready: false,
+      state: "failure",
+      blockers: ["Static analysis: go vet ./...: findings (exit 1)"],
+    });
+    expect(
+      analysisGate(
+        run({ analysisStatus: "passed", analysisCommand: "flutter analyze", analysisExitCode: 0 }),
+        policy,
+      ),
+    ).toMatchObject({ status: "passed", critical: true, summary: "flutter analyze: no findings" });
+  });
+
+  it("is skipped with the reason when there is no analyser, or off", () => {
+    const required = normalisePolicy({ analysis: "required" });
+    const skipped = analysisGate(
+      run({ analysisStatus: "skipped", analysisSummary: "ruff is not configured" }),
+      required,
+    );
+    expect(skipped).toMatchObject({
+      status: "skipped",
+      critical: false,
+      summary: "Skipped: ruff is not configured",
+    });
+    expect(readiness([skipped]).ready).toBe(true);
+    expect(analysisGate(run(), required)).toMatchObject({ status: "skipped", critical: false });
+    expect(analysisGate(failed, normalisePolicy({ analysis: "off" }))).toMatchObject({
+      status: "skipped",
+      critical: false,
+    });
+    expect(normalisePolicy({ analysis: "loud" as never }).analysis).toBe("advisory");
   });
 });

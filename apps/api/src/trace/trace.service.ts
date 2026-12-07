@@ -164,6 +164,12 @@ export class TraceService {
             summary: run.qaSummary,
             model: run.qaModel,
           },
+          analysis: {
+            status: run.analysisStatus,
+            command: run.analysisCommand,
+            exitCode: run.analysisExitCode,
+            summary: run.analysisSummary,
+          },
           cost: {
             implementationUsd: spent([run.id]),
             qaUsd: spent([qaRunId(run.id)]),

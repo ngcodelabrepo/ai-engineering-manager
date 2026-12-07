@@ -85,6 +85,12 @@ criteria, and say so in your summary.
 $ ${f.qaFailure.command}
 ${f.qaFailure.output}\n`
     : "";
+  const analysis = f.analysisFailure
+    ? `\nThe static analyser reports findings. Fix the code so it passes; do not switch rules off or
+add ignore comments unless a finding is clearly wrong, and say so in your summary.
+$ ${f.analysisFailure.command}
+${f.analysisFailure.output}\n`
+    : "";
   const checks = f.failedChecks
     .map((c) => `- ${c.name}: ${c.summary}${c.detailsUrl ? ` (${c.detailsUrl})` : ""}`)
     .join("\n");
@@ -92,7 +98,7 @@ ${f.qaFailure.output}\n`
 
 Your earlier change is already on this branch and was reviewed. Address every finding below with
 the smallest change that resolves it, keep the acceptance criteria met, and run the tests.
-${f.reviewSummary ? `\nReviewer's summary: ${f.reviewSummary}\n` : ""}${comments ? `\nReview findings to fix:\n${comments}\n` : ""}${qa}${checks ? `\nFailing CI checks:\n${checks}\n` : ""}${f.previousFailure ? `\nThe previous fix attempt failed: ${f.previousFailure}\n` : ""}
+${f.reviewSummary ? `\nReviewer's summary: ${f.reviewSummary}\n` : ""}${comments ? `\nReview findings to fix:\n${comments}\n` : ""}${qa}${analysis}${checks ? `\nFailing CI checks:\n${checks}\n` : ""}${f.previousFailure ? `\nThe previous fix attempt failed: ${f.previousFailure}\n` : ""}
 The original ticket, for reference:
 
 ${prompt(t)}`;

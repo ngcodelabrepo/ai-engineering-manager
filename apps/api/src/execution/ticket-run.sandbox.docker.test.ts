@@ -24,11 +24,13 @@ if (problem && process.env.AIEM_REQUIRE_DOCKER === "1") throw new Error(`needs D
 const REPO = "acme/shop";
 const SEED = {
   "package.json": JSON.stringify(
-    { name: "shop", private: true, scripts: { test: "node --test" } },
+    { name: "shop", private: true, scripts: { test: "node --test", lint: "node lint.js" } },
     null,
     2,
   ),
   "sum.js": "module.exports = (a, b) => a + b;\n",
+  // MC-4: the project's lint script (a stand-in that passes).
+  "lint.js": 'console.log("lint: no findings");\n',
   "test/sum.test.js":
     'const test = require("node:test");\nconst assert = require("node:assert");\nconst sum = require("../sum.js");\ntest("adds", () => assert.equal(sum(2, 3), 5));\n',
 };
@@ -110,6 +112,9 @@ describe.skipIf(Boolean(problem))("ticket run in a sandbox (scripted agent)", ()
     expect(r.qaModel).toMatch(/^anthropic\//);
     expect(r.log).toContain("--- QA: tests for the acceptance criteria ---");
     expect(r.testOutput).toMatch(/pass 1/);
+    // MC-4: the project's lint script ran after the tests.
+    expect(r).toMatchObject({ analysisStatus: "passed", analysisCommand: "npm run lint" });
+    expect(r.log).toMatch(/--- static analysis ---\n\$ npm run lint[\s\S]*\(exit 0\)/);
 
     const pr = gh.pulls[0]!;
     expect(pr).toMatchObject({
@@ -169,6 +174,46 @@ describe.skipIf(Boolean(problem))("ticket run in a sandbox (scripted agent)", ()
       .from(tickets)
       .where(eq(tickets.id, t.ticket("T-2").id));
     expect(ticket!.status).toBe("ready");
+  });
+
+  it("MC-4: required analysis with findings keeps the pull request from merging", async () => {
+    gh.commit(
+      REPO,
+      "main",
+      {
+        "sum.js": "module.exports = (a, b) => a + b;\n",
+        "lint.js": 'console.error("sum.js:1 unused variable"); process.exit(1);\n',
+      },
+      "Restore sum; strict lint",
+    );
+    const gates = `/orgs/${t.orgId}/projects/${t.projectId}/quality-gates`;
+    await app.call("PUT", gates, { token: t.mfa, body: { analysis: "required" } });
+    try {
+      await app.db
+        .update(tickets)
+        .set({ status: "ready" })
+        .where(eq(tickets.id, t.ticket("T-2").id));
+      const r = await run("T-2");
+      // Findings do not stop the pull request; they block it and go to the fix loop.
+      expect(r).toMatchObject({
+        status: "pr_opened",
+        analysisStatus: "failed",
+        analysisCommand: "npm run lint",
+        analysisExitCode: 1,
+      });
+      expect(r.analysisOutput).toContain("sum.js:1 unused variable");
+      const ready = (
+        await app.call("GET", `/orgs/${t.orgId}/ticket-runs/${r.id}/merge-readiness`, {
+          token: t.owner,
+        })
+      ).body;
+      expect(ready.ready).toBe(false);
+      expect(ready.blockers).toContainEqual(
+        expect.stringMatching(/^Static analysis: npm run lint/),
+      );
+    } finally {
+      await app.call("PUT", gates, { token: t.mfa, body: {} });
+    }
   });
 
   it("leaves no sandbox behind", async () => {

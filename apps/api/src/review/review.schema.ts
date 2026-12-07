@@ -139,6 +139,8 @@ export const gatePolicies = reviewSchema.table("gate_policies", {
   maxFixCycles: smallint("max_fix_cycles").notNull().default(3),
   /** MB-4: "required" (a QA agent writes acceptance tests that must pass) or "off". */
   qa: text("qa").notNull().default("required"),
+  /** MC-4: static analysis findings "required" (block, and go to the fix loop), "advisory", "off". */
+  analysis: text("analysis").notNull().default("advisory"),
   updatedBy: uuid("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -78,6 +78,11 @@ describe.skipIf(Boolean(problem))("Flutter ticket run in a sandbox (MC-2)", () =
       prNumber: 1,
     });
     expect(r.testOutput).toMatch(/All tests passed!/);
+    // MC-4: flutter analyze ran after the tests and found nothing.
+    expect(r, r.analysisOutput ?? "").toMatchObject({
+      analysisStatus: "passed",
+      analysisCommand: "flutter analyze",
+    });
     // Generated files stay out of the change (the repository ignores them).
     expect(r.changedFiles).toEqual(["AIEM_RUNS.md"]);
     expect(r.log).not.toContain("QA changes outside test files were discarded");

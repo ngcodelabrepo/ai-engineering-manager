@@ -19,6 +19,8 @@ export interface GatePolicy {
   maxFixCycles: number;
   /** MB-4: a QA agent writes tests for the acceptance criteria, and they must pass. */
   qa: "required" | "off";
+  /** MC-4: the language's static analysis (flutter analyze, lint script, ruff, go vet). */
+  analysis: "required" | "advisory" | "off";
 }
 
 export const DEFAULT_POLICY: GatePolicy = {
@@ -27,6 +29,7 @@ export const DEFAULT_POLICY: GatePolicy = {
   ignoredChecks: [],
   maxFixCycles: 3,
   qa: "required",
+  analysis: "advisory",
 };
 
 /** Applies the floors to a requested policy. */
@@ -48,6 +51,8 @@ export function normalisePolicy(p: Partial<GatePolicy>): GatePolicy {
       ? Math.min(10, Math.max(0, p.maxFixCycles!))
       : DEFAULT_POLICY.maxFixCycles,
     qa: p.qa === "off" ? "off" : "required",
+    analysis:
+      p.analysis === "required" || p.analysis === "off" ? p.analysis : DEFAULT_POLICY.analysis,
   };
 }
 
@@ -127,6 +132,56 @@ export function qaGate(
       };
     default:
       return { ...base, status: "skipped", summary: "QA did not run for this run" };
+  }
+}
+
+/** MC-4: the platform's static analysis of the change. */
+export function analysisGate(
+  run: {
+    analysisStatus: string | null;
+    analysisCommand: string | null;
+    analysisExitCode: number | null;
+    analysisSummary: string | null;
+  },
+  policy: GatePolicy,
+): Gate {
+  const base = {
+    key: "analysis",
+    label: "Static analysis",
+    critical: policy.analysis === "required",
+    source: "platform" as const,
+  };
+  if (policy.analysis === "off") {
+    return {
+      ...base,
+      status: "skipped",
+      summary: "Static analysis is switched off for this project",
+    };
+  }
+  const advisory = policy.analysis === "advisory" ? " (advisory)" : "";
+  switch (run.analysisStatus) {
+    case "passed":
+      return { ...base, status: "passed", summary: `${run.analysisCommand}: no findings` };
+    case "failed":
+      return {
+        ...base,
+        status: "failed",
+        summary: `${run.analysisCommand}: findings (exit ${run.analysisExitCode})${advisory}`,
+      };
+    case "skipped":
+      return {
+        ...base,
+        critical: false,
+        status: "skipped",
+        summary: `Skipped: ${run.analysisSummary ?? "no analyser"}`,
+      };
+    default:
+      return {
+        ...base,
+        critical: false,
+        status: "skipped",
+        summary: "Analysis did not run for this run",
+      };
   }
 }
 

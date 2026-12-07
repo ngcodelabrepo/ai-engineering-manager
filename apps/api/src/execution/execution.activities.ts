@@ -23,6 +23,7 @@ import { AllocationService } from "../allocation/allocation.service.js";
 export type { TicketRunInput } from "./types.js";
 import type { FixTask } from "./steps.js";
 import type { TicketRunInput } from "./types.js";
+import type { LanguageProfile } from "./languages.js";
 
 /** Stops a run with a reason a person can act on. */
 class RunFailure extends Error {
@@ -93,7 +94,12 @@ export class ExecutionActivitiesService {
 
     try {
       await this.update(run.id, { status: "preparing", startedAt: new Date() });
-      const { session: opened, testCommand, allocation } = await this.workspace(run, ticket, note);
+      const {
+        session: opened,
+        testCommand,
+        allocation,
+        profile,
+      } = await this.workspace(run, ticket, note);
       session = opened;
       await this.update(run.id, { status: "implementing", testCommand });
 
@@ -135,6 +141,8 @@ export class ExecutionActivitiesService {
       if ((await this.review.policy(run.projectId)).qa === "required") {
         await this.qaStep(run, ticket, session, testCommand, note, stream);
       }
+      // MC-4: the language's static analysis, after the tests (findings go to the fix loop).
+      await this.analysisStep(run, session, profile, note, stream);
 
       await this.update(run.id, { status: "pushing" });
       const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note, stream);
@@ -213,6 +221,8 @@ export class ExecutionActivitiesService {
         found.policy.qa === "required" && (run.qaStatus === "failed" || run.qaStatus === "error")
           ? run.qaStatus
           : null,
+      analysis:
+        found.policy.analysis === "required" && run.analysisStatus === "failed" ? "failed" : null,
       cyclesDone: cycles.length,
       maxCycles: found.policy.maxFixCycles,
       budgetLeft: await this.budgetLeft(run),
@@ -227,7 +237,7 @@ export class ExecutionActivitiesService {
   async fixCycle(args: {
     input: TicketRunInput;
     cycle: number;
-    trigger: "review" | "qa" | "ci";
+    trigger: "review" | "qa" | "analysis" | "ci";
   }): Promise<string> {
     const run = await this.load(args.input);
     const [existing] = await this.db
@@ -262,6 +272,10 @@ export class ExecutionActivitiesService {
       previousFailure:
         previous?.status === "failed"
           ? (previous.error ?? "the previous fix attempt failed")
+          : null,
+      analysisFailure:
+        run.analysisStatus === "failed" && run.analysisCommand
+          ? { command: run.analysisCommand, output: tail(run.analysisOutput ?? "", 6000) }
           : null,
       qaFailure:
         run.qaStatus === "failed"
@@ -326,6 +340,7 @@ export class ExecutionActivitiesService {
         .where(eq(fixCycles.id, row!.id));
       if (tests.timedOut) throw new RunFailure("the tests timed out");
       if (tests.exitCode !== 0) throw new RunFailure(`the tests failed (exit ${tests.exitCode})`);
+      await this.analysisStep(run, session, opened.profile, note, stream);
       const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note, stream);
       if (pushed.status !== "pushed")
         throw new RunFailure(`push failed: ${pushed.message ?? "unknown"}`);
@@ -453,6 +468,14 @@ export class ExecutionActivitiesService {
               },
             ]
           : []),
+        ...(found.policy.analysis === "required" && run.analysisStatus === "failed"
+          ? [
+              {
+                name: "Static analysis",
+                summary: `${run.analysisCommand}: findings (exit ${run.analysisExitCode})`,
+              },
+            ]
+          : []),
       ],
       cycles: cycles.map(({ c, outcome }) => ({
         cycle: c.cycle,
@@ -518,6 +541,59 @@ export class ExecutionActivitiesService {
         and(eq(modelInvocations.orgId, run.orgId), eq(modelInvocations.ticketId, run.ticketId)),
       );
     return this.limits.perTicketUsd - Number(spent?.usd ?? 0) >= 0.05;
+  }
+
+  /**
+   * MC-4: runs the language's static analyser in the run's sandbox (dependencies are installed
+   * by the tests) and records the result. Findings never stop the pull request: with the gate
+   * "required" they are a finding for the fix loop, like failing QA tests.
+   */
+  private async analysisStep(
+    run: TicketRunRow,
+    session: SandboxSession,
+    profile: LanguageProfile,
+    note: (t: string) => void,
+    stream: (t: string) => void,
+  ) {
+    const policy = await this.review.policy(run.projectId);
+    if (policy.analysis === "off") {
+      await this.update(run.id, {
+        analysisStatus: "skipped",
+        analysisCommand: null,
+        analysisExitCode: null,
+        analysisOutput: null,
+        analysisSummary: "static analysis is switched off for this project",
+      });
+      return;
+    }
+    const plan = await profile.analysis(repoReader(session));
+    if ("skip" in plan) {
+      note(`--- static analysis skipped: ${plan.skip} ---`);
+      await this.update(run.id, {
+        analysisStatus: "skipped",
+        analysisCommand: null,
+        analysisExitCode: null,
+        analysisOutput: null,
+        analysisSummary: plan.skip,
+      });
+      return;
+    }
+    note("--- static analysis ---");
+    note(`$ ${plan.command}`);
+    const r = await session.exec(["sh", "-c", plan.command], {
+      cwd: "repo",
+      timeoutMs: this.config.timeouts.testMs,
+      outputBytes: 256 * 1024,
+      onOutput: stream,
+    });
+    note(`(exit ${r.exitCode ?? "none"})`);
+    await this.update(run.id, {
+      analysisStatus: r.exitCode === 0 ? "passed" : "failed",
+      analysisCommand: plan.command,
+      analysisExitCode: r.exitCode,
+      analysisOutput: tail(r.stdout + r.stderr, 20_000),
+      analysisSummary: r.timedOut ? "the analyser timed out" : null,
+    });
   }
 
   /**
@@ -646,6 +722,7 @@ export class ExecutionActivitiesService {
     session: SandboxSession;
     testCommand: string;
     allocation: Awaited<ReturnType<ExecutionActivitiesService["allocation"]>>;
+    profile: LanguageProfile;
   }> {
     const allocation = await this.allocation(run);
     const apiUrl = this.config.sandboxApiUrl.replace(/\/$/, "");
@@ -725,9 +802,7 @@ export class ExecutionActivitiesService {
     }
 
     // The platform decides how the project is tested, and runs it itself afterwards.
-    const testCommand = await profile.testCommand(async (path) =>
-      (await session.readFiles(`repo/${path}`)).get(`repo/${path}`)?.toString("utf8"),
-    );
+    const testCommand = await profile.testCommand(repoReader(session));
     if (!testCommand) {
       await session.close().catch(() => undefined);
       throw new RunFailure(
@@ -735,7 +810,7 @@ export class ExecutionActivitiesService {
       );
     }
     await session.writeFiles({ ".aiem/task.json": JSON.stringify({ ...task, testCommand }) });
-    return { session, testCommand, allocation };
+    return { session, testCommand, allocation, profile };
   }
 
   /** Runs one agent-runner step and returns its AIEM_RESULT line. */
@@ -838,4 +913,10 @@ export class ExecutionActivitiesService {
       });
     }
   }
+}
+
+/** Reads files of the cloned repository in a sandbox (undefined when absent). */
+function repoReader(session: SandboxSession) {
+  return async (path: string) =>
+    (await session.readFiles(`repo/${path}`)).get(`repo/${path}`)?.toString("utf8");
 }

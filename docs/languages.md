@@ -15,6 +15,18 @@ Detection checks the rows in this order: a Flutter app or a Go service often car
 `package.json` for tooling, so `package.json` counts last. Override an image name with
 `AIEM_SANDBOX_IMAGE_<LANGUAGE>` (for example `AIEM_SANDBOX_IMAGE_DART`).
 
+## Static analysis (MC-4)
+
+After the tests pass, the platform runs the profile's analyser in the same sandbox and records the
+result on the run (the **Static analysis** gate; see [review-and-gates.md](review-and-gates.md)).
+
+| Language       | Analyser                                                    | Skipped when                                  |
+| -------------- | ----------------------------------------------------------- | --------------------------------------------- |
+| TypeScript     | the project's `lint` script (`pnpm lint` or `npm run lint`) | `package.json` has no `scripts.lint`          |
+| Dart / Flutter | `flutter analyze` (Flutter packages) or `dart analyze`      | never                                         |
+| Python         | `ruff check --no-cache .` (ruff is in the image)            | no `ruff.toml`, `.ruff.toml` or `[tool.ruff]` |
+| Go             | `go vet ./...`                                              | never                                         |
+
 ## When the language is decided
 
 - **Linking a repository** reads the names of the default branch's root files (a read-only token

@@ -76,6 +76,17 @@ export const ticketRuns = executionSchema.table(
     qaModel: text("qa_model"),
     /** Last part of the test output after QA's tests were added (capped). */
     qaOutput: text("qa_output"),
+    /**
+     * MC-4: the language's static analysis, run by the platform after the tests. "passed" /
+     * "failed", "skipped" (the repository has no analyser; analysisSummary says why, or the
+     * gate is off), null for runs from before MC-4.
+     */
+    analysisStatus: text("analysis_status"),
+    analysisCommand: text("analysis_command"),
+    analysisExitCode: integer("analysis_exit_code"),
+    analysisSummary: text("analysis_summary"),
+    /** Last part of the analyser's output (capped). */
+    analysisOutput: text("analysis_output"),
     agentSummary: text("agent_summary"),
     /** Last part of the run's log: agent messages, tool calls, git output (capped). */
     log: text("log"),
@@ -101,7 +112,12 @@ export const ticketRuns = executionSchema.table(
 );
 
 /** Why a fix cycle ran. */
-export const fixTriggerEnum = executionSchema.enum("fix_trigger", ["review", "ci", "qa"]);
+export const fixTriggerEnum = executionSchema.enum("fix_trigger", [
+  "review",
+  "ci",
+  "qa",
+  "analysis",
+]);
 export const fixStatusEnum = executionSchema.enum("fix_status", ["running", "pushed", "failed"]);
 
 /**
