@@ -29,19 +29,22 @@ Detection checks the rows in this order: a Flutter app or a Go service often car
 
 ## Images
 
-| Language       | Build                                             | Status                        |
-| -------------- | ------------------------------------------------- | ----------------------------- |
-| TypeScript     | `pnpm sandbox:images`                             | available                     |
-| Dart / Flutter | `pnpm sandbox:images && pnpm sandbox:images:dart` | available (MC-2)              |
-| Python, Go     | –                                                 | MC-3; runs refused until then |
+Every image builds on the shared base (`pnpm sandbox:images` builds it). `pnpm sandbox:images:all`
+builds every language.
+
+| Language       | Build                        | What's inside                                                                                                                                                                                                                          |
+| -------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript     | `pnpm sandbox:images`        | Node, pnpm                                                                                                                                                                                                                             |
+| Dart / Flutter | `pnpm sandbox:images:dart`   | Flutter stable (pinned), everything `flutter test` needs built in                                                                                                                                                                      |
+| Python         | `pnpm sandbox:images:python` | Python 3 from Debian, pytest and uv (pinned). pip installs into the run's home; uv's environment lives there too                                                                                                                       |
+| Go             | `pnpm sandbox:images:go`     | Go from the official image (pinned). Modules only from `proxy.golang.org`, checked against `sum.golang.org`; no toolchain downloads, no cgo. Test binaries run from the workspace (`GOTMPDIR`), since `/tmp` and the home are `noexec` |
 
 ## Refusals
 
 A run or evaluation of a language whose image isn't built here is refused before anything starts:
 
-> Go projects can't run on this platform yet: its sandbox image aiem/sandbox-go:1 is not built.
-
-A language with a build script says which command builds its image instead.
+> Go projects need the sandbox image aiem/sandbox-go:1: run "pnpm sandbox:images && pnpm
+> sandbox:images:go".
 
 (code `language_unsupported`, HTTP 503). A repository without a test command for its language
 fails the run with the hint of what is missing (for example `pubspec.yaml`).

@@ -133,10 +133,12 @@ export function usesFlutter(pubspec: string): boolean {
   return /^\s+sdk:\s*["']?flutter["']?\s*$/m.test(pubspec) || /^flutter:\s*$/m.test(pubspec);
 }
 
-/** The command that builds each language's sandbox image; Python and Go come with MC-3. */
+/** The command that builds each language's sandbox image (each needs the shared base first). */
 const BUILD_SCRIPT: Partial<Record<Language, string>> = {
   typescript: "pnpm sandbox:images",
   dart: "pnpm sandbox:images && pnpm sandbox:images:dart",
+  python: "pnpm sandbox:images && pnpm sandbox:images:python",
+  go: "pnpm sandbox:images && pnpm sandbox:images:go",
 };
 
 /**
