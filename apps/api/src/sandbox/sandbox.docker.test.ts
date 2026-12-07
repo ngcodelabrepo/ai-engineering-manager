@@ -220,15 +220,17 @@ describe.skipIf(Boolean(problem))("sandbox runner on Docker", () => {
   });
 
   it("reaps leftovers from crashed processes", async () => {
+    // A unique name each time, so an earlier interrupted test run can't get in the way.
+    const run = `orphan-${Date.now().toString(36)}`;
     await docker.call("POST", "/networks/create", {
-      Name: "aiem-sbx-orphan-net",
+      Name: `aiem-sbx-${run}-net`,
       Internal: true,
-      Labels: { "dev.aiem.sandbox": "1", "dev.aiem.sandbox.run": "orphan" },
+      Labels: { "dev.aiem.sandbox": "1", "dev.aiem.sandbox.run": run },
     });
-    expect(await leftovers("orphan")).toBe(1);
+    expect(await leftovers(run)).toBe(1);
     await new Promise((r) => setTimeout(r, 1100));
     expect(await runner.reap(1000)).toBeGreaterThanOrEqual(1);
-    expect(await leftovers("orphan")).toBe(0);
+    expect(await leftovers(run)).toBe(0);
   });
 });
 
