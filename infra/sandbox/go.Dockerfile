@@ -17,6 +17,9 @@ ENV GOTOOLCHAIN=local \
     CGO_ENABLED=0 \
     GOPATH=/home/sandbox/go \
     GOCACHE=/home/sandbox/.cache/go-build \
+    # /tmp and the home are mounted noexec; test binaries are built and run in the workspace
+    # (outside the repository, removed afterwards).
+    GOTMPDIR=/workspace \
     GOFLAGS=-modcacherw
 WORKDIR /workspace
 USER 10001:10001

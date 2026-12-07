@@ -32,12 +32,12 @@ Detection checks the rows in this order: a Flutter app or a Go service often car
 Every image builds on the shared base (`pnpm sandbox:images` builds it). `pnpm sandbox:images:all`
 builds every language.
 
-| Language       | Build                        | What's inside                                                                                                                               |
-| -------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| TypeScript     | `pnpm sandbox:images`        | Node, pnpm                                                                                                                                  |
-| Dart / Flutter | `pnpm sandbox:images:dart`   | Flutter stable (pinned), everything `flutter test` needs built in                                                                           |
-| Python         | `pnpm sandbox:images:python` | Python 3 from Debian, pytest and uv (pinned). pip installs into the run's home; uv's environment lives there too                            |
-| Go             | `pnpm sandbox:images:go`     | Go from the official image (pinned). Modules only from `proxy.golang.org`, checked against `sum.golang.org`; no toolchain downloads, no cgo |
+| Language       | Build                        | What's inside                                                                                                                                                                                                                          |
+| -------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript     | `pnpm sandbox:images`        | Node, pnpm                                                                                                                                                                                                                             |
+| Dart / Flutter | `pnpm sandbox:images:dart`   | Flutter stable (pinned), everything `flutter test` needs built in                                                                                                                                                                      |
+| Python         | `pnpm sandbox:images:python` | Python 3 from Debian, pytest and uv (pinned). pip installs into the run's home; uv's environment lives there too                                                                                                                       |
+| Go             | `pnpm sandbox:images:go`     | Go from the official image (pinned). Modules only from `proxy.golang.org`, checked against `sum.golang.org`; no toolchain downloads, no cgo. Test binaries run from the workspace (`GOTMPDIR`), since `/tmp` and the home are `noexec` |
 
 ## Refusals
 
