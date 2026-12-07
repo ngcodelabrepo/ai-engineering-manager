@@ -51,7 +51,8 @@ describe.skipIf(Boolean(problem))("Flutter sandbox image (MC-2)", () => {
     expect(lines[1]).toMatch(/CapEff:\s+0{16}/);
     expect(lines[2]).toBe("ro-sdk");
     expect(lines[3]).toBe("ro-root");
-    expect(r.stdout).toMatch(/"channel":\s*"stable"/);
+    // A pinned release tag (cloned shallow, so the tool reports no channel name).
+    expect(r.stdout).toMatch(/"frameworkVersion":\s*"3\.\d+\.\d+"/);
   });
 
   it("fetches packages only through the egress allow-list and passes flutter test", async () => {

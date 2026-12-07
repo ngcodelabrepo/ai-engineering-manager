@@ -39,7 +39,9 @@ RUN apt-get update \
  && ln -sf /tmp/flutter_version_check.stamp "${FLUTTER_ROOT}/bin/cache/flutter_version_check.stamp" \
  # The runner sets PATH itself (/usr/local/bin:/usr/bin:/bin), so the tools live there too.
  && ln -s "${FLUTTER_ROOT}/bin/flutter" /usr/local/bin/flutter \
- && ln -s "${FLUTTER_ROOT}/bin/dart" /usr/local/bin/dart
+ && ln -s "${FLUTTER_ROOT}/bin/dart" /usr/local/bin/dart \
+ # Some files the warm-up wrote are private to root; the sandbox user only needs to read them.
+ && chmod -R a+rX "${FLUTTER_ROOT}"
 # A run's packages download into its own home (tmpfs) through the egress proxy.
 ENV PUB_CACHE=/home/sandbox/.pub-cache \
     FLUTTER_ALREADY_LOCKED=true
