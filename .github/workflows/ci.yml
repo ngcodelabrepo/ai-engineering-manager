@@ -115,6 +115,34 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  android-build-image:
+    name: Android build image (real Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Free disk space (the Android image needs several GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell \
+            /usr/local/lib/android
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @aiem/shared build
+      - name: Build sandbox images (shared base, TypeScript, egress)
+        run: pnpm sandbox:images
+      - name: Build the Android build image (MD-1)
+        run: pnpm sandbox:images:android
+      - name: Android build tests (hardening, flutter build apk through the allow-list)
+        run: pnpm --filter @aiem/api exec vitest run src/sandbox/android.sandbox.docker.test.ts
+        env:
+          AIEM_REQUIRE_DOCKER: "1"
+          AIEM_REQUIRE_ANDROID_IMAGE: "1"
   sandbox:
     name: Sandbox runner (real Docker)
     runs-on: ubuntu-latest

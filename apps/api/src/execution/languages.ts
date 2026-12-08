@@ -205,3 +205,26 @@ export async function languageSandboxProblem(
   }
   return { code: "sandbox_unavailable", message: problem };
 }
+
+/**
+ * MD-1: building a Flutter app's Android APK. Its own image (Flutter plus the Android SDK), more
+ * room than a test run (Gradle), and the Google and Maven hosts on top of the Dart ones.
+ */
+export const ANDROID_BUILD = {
+  image: SANDBOX_IMAGES.android,
+  allowHosts: [
+    ...LANGUAGE_PROFILES.dart.allowHosts,
+    "dl.google.com",
+    "maven.google.com",
+    "repo.maven.apache.org",
+    "repo1.maven.org",
+    "plugins.gradle.org",
+    "plugins-artifacts.gradle.org",
+    "services.gradle.org",
+    "downloads.gradle.org",
+  ],
+  limits: { memoryMb: 4096, pids: 2048, workspaceMb: 6144 },
+  /** The image's helper: Gradle's home in the workspace, the warmed caches, a debug APK. */
+  command: "aiem-flutter-build-apk",
+  apkPath: "build/app/outputs/flutter-apk/app-debug.apk",
+} as const;

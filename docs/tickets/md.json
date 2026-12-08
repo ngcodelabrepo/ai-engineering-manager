@@ -1,0 +1,72 @@
+{
+  "milestone": "MD Flutter app builds",
+  "description": "Flutter app projects get real builds, not only tests: Android APKs built in the sandbox and attached to runs and pull requests, CI workflows in the project's repository for emulator integration tests and iOS builds, integration tests written by QA, and builds visible and installable from the web and mobile apps",
+  "tickets": [
+    {
+      "id": "MD-1",
+      "title": "Android build sandbox image (Flutter + Android SDK)",
+      "size": "M",
+      "depends": [],
+      "acceptance": [
+        "An image on the Flutter image adds a JDK, the Android SDK command-line tools, a pinned platform and build-tools, with licences accepted at build time; same hardening (unprivileged user, read-only root, no capabilities)",
+        "Gradle and Maven downloads go only through the egress allow-list (an Android build profile adds the Google and Maven Central hosts); Gradle's home lives in the run's workspace",
+        "On real Docker in CI, `flutter build apk --debug` of a sample Flutter app succeeds as the sandbox user"
+      ]
+    },
+    {
+      "id": "MD-2",
+      "title": "Build step and build artifacts",
+      "size": "M",
+      "depends": ["MD-1"],
+      "acceptance": [
+        "For Flutter apps with an android/ folder, the platform builds a debug APK after the tests and analysis; a per-project build gate is required, advisory (default) or off, and a failing required build feeds the fix loop",
+        "The APK is stored in object storage with its size and SHA-256, linked from the run page and a pull request comment, and expires after a retention period",
+        "Build output and timing are recorded on the run and in the trace"
+      ]
+    },
+    {
+      "id": "MD-3",
+      "title": "CI workflow for Flutter repositories: emulator integration tests and iOS build",
+      "size": "M",
+      "depends": ["MD-2"],
+      "acceptance": [
+        "The platform can propose a GitHub Actions workflow (as a reviewed pull request) for a Flutter repository: analyze and test, Android emulator integration tests, and an iOS build without code signing on a macOS runner",
+        "Its check runs feed the existing CI gates by name, and its build artifacts are linked from the run",
+        "A repository that already has its own workflow is left alone unless an admin asks"
+      ]
+    },
+    {
+      "id": "MD-4",
+      "title": "Integration tests by QA for Flutter apps",
+      "size": "S",
+      "depends": ["MD-3"],
+      "acceptance": [
+        "For Flutter apps, the QA agent may add integration tests under integration_test/ for user-facing acceptance criteria",
+        "Integration tests run in CI (emulator) and their result is the QA integration gate; unit and widget tests still run in the sandbox",
+        "The evaluation suite for Flutter includes at least one case that needs an integration test"
+      ]
+    },
+    {
+      "id": "MD-5",
+      "title": "Builds in the web and mobile apps",
+      "size": "S",
+      "depends": ["MD-2"],
+      "acceptance": [
+        "The run page lists the run's builds (APK, CI artifacts) with size, checksum and expiry, and a QR code for the APK download",
+        "The Flutter app shows a run's builds and opens the APK download on Android",
+        "Download links are short-lived and only for project members"
+      ]
+    },
+    {
+      "id": "MD-6",
+      "title": "Sample Flutter app and build evaluation",
+      "size": "S",
+      "depends": ["MD-2", "MD-4"],
+      "acceptance": [
+        "examples/sample-flutter-app: a Flutter app with android/ and ios/ folders, unit, widget and integration tests",
+        "The Flutter evaluation suite scores builds (does the APK build) alongside tests",
+        "A scripted run on real Docker in CI builds the sample app's APK"
+      ]
+    }
+  ]
+}

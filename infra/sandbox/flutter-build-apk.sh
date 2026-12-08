@@ -1,0 +1,17 @@
+#!/bin/sh
+# MD-1: builds a debug APK of the Flutter app in the current directory, in the sandbox.
+# Gradle's home and Java's temporary files live in the workspace: /tmp and the home are noexec,
+# and Gradle runs native helpers it unpacks. Dependencies come from the image's read-only cache
+# first, then through the egress proxy.
+set -eu
+WORKSPACE="${WORKSPACE:-/workspace}"
+export GRADLE_USER_HOME="$WORKSPACE/.gradle"
+mkdir -p "$GRADLE_USER_HOME/wrapper" "$WORKSPACE/.tmp"
+# The Gradle distribution from the warm-up, so the wrapper need not download it again.
+if [ -d /opt/gradle-cache/wrapper/dists ] && [ ! -d "$GRADLE_USER_HOME/wrapper/dists" ]; then
+  cp -R /opt/gradle-cache/wrapper/dists "$GRADLE_USER_HOME/wrapper/dists"
+fi
+export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Djava.io.tmpdir=$WORKSPACE/.tmp ${GRADLE_OPTS:-}"
+# Kotlin compiles inside Gradle's process: no separate Kotlin daemon to fit into the sandbox.
+exec env "ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process" \
+  flutter build apk --debug "$@"
