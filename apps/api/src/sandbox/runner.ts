@@ -9,6 +9,8 @@ export const SANDBOX_IMAGES = {
   dart: process.env.AIEM_SANDBOX_IMAGE_DART ?? "aiem/sandbox-dart:1",
   python: process.env.AIEM_SANDBOX_IMAGE_PYTHON ?? "aiem/sandbox-python:1",
   go: process.env.AIEM_SANDBOX_IMAGE_GO ?? "aiem/sandbox-go:1",
+  /** MD-1: Flutter plus the Android SDK, for `flutter build apk` (linux/amd64). */
+  android: process.env.AIEM_SANDBOX_IMAGE_ANDROID ?? "aiem/sandbox-android:1",
   egress: process.env.AIEM_SANDBOX_IMAGE_EGRESS ?? "aiem/sandbox-egress:1",
 } as const;
 
