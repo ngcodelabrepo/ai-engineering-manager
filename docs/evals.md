@@ -10,10 +10,17 @@ model calls.
 
 ## Suites
 
-| Suite           | Role                | Repository                                    | Tickets                |
-| --------------- | ------------------- | --------------------------------------------- | ---------------------- |
-| `sample-todo`   | `backend_developer` | `examples/sample-repo` (Node.js, `node:test`) | 5                      |
-| `sample-review` | `code_reviewer`     | `examples/sample-repo`                        | 7 known changes (MB-3) |
+| Suite            | Role                 | Repository                                                  | Tickets                |
+| ---------------- | -------------------- | ----------------------------------------------------------- | ---------------------- |
+| `sample-todo`    | `backend_developer`  | `examples/sample-repo` (Node.js, `node:test`)               | 5                      |
+| `sample-review`  | `code_reviewer`      | `examples/sample-repo`                                      | 7 known changes (MB-3) |
+| `sample-flutter` | `flutter_developer`  | `examples/sample-flutter` (Flutter package, `flutter_test`) | 3 (MC-6)               |
+| `sample-python`  | `software_developer` | `examples/sample-python` (Python package, pytest, ruff)     | 3 (MC-6)               |
+
+The language suites (MC-6) run in their language's sandbox image with its package hosts, and are
+scored per role and model like every other suite, with the same regression alert. Each needs its
+own repository: one default branch can only hold one sample. Build the images first
+(`pnpm sandbox:images:all`).
 
 Suites live in `apps/api/src/eval/suites.ts`. The MA-10 acceptance test (`pnpm --filter @aiem/api eval:sample`)
 uses the same tickets.
@@ -23,7 +30,8 @@ uses the same tickets.
 1. Open **Evaluations** from the organisation page and press **Set up the suite's project**. This
    creates a project used only by that suite, with a locked fixture architecture. Evaluation
    plans therefore never replace the plan of a real project.
-2. Push `examples/sample-repo` to the default branch of a test repository (for example
+2. Push the suite's sample folder (`examples/sample-repo`, `examples/sample-flutter` or
+   `examples/sample-python`) to the default branch of its own test repository (for example
    `ngcodelabrepo/aiem-sandbox`). Link that repository to the suite's project.
 3. As the owner (with MFA), press **Run evaluation**.
 

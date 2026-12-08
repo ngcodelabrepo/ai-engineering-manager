@@ -176,3 +176,26 @@ describe("refusing languages without a sandbox image (MC-1)", () => {
     );
   });
 });
+
+describe("evaluation samples (MC-6)", () => {
+  it("detect as their languages, with a test command and an analyser", async () => {
+    const { readdirSync, readFileSync, existsSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const root = join(import.meta.dirname, "../../../../examples");
+    for (const [dir, lang, cmd, analysis] of [
+      ["sample-flutter", "dart", "flutter pub get && flutter test", "flutter analyze"],
+      [
+        "sample-python",
+        "python",
+        "python -m pip install -r requirements.txt && python -m pytest",
+        "ruff check --no-cache .",
+      ],
+    ] as const) {
+      const read = async (p: string) =>
+        existsSync(join(root, dir, p)) ? readFileSync(join(root, dir, p), "utf8") : undefined;
+      expect(detectLanguage(readdirSync(join(root, dir)))).toBe(lang);
+      expect(await LANGUAGE_PROFILES[lang].testCommand(read)).toBe(cmd);
+      expect(await LANGUAGE_PROFILES[lang].analysis(read)).toEqual({ command: analysis });
+    }
+  });
+});

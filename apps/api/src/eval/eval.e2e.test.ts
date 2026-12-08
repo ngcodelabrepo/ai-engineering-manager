@@ -165,6 +165,13 @@ describe("evaluation harness", () => {
       repositoryLinked: "acme/sample",
       estimate: { live: true, mode: "agent", cases: 5, maxUsd: 10 },
     });
+    // MC-6: language suites, each scored for its implementer role.
+    expect(suites.map((x: { id: string; role: string }) => [x.id, x.role])).toEqual(
+      expect.arrayContaining([
+        ["sample-flutter", "flutter_developer"],
+        ["sample-python", "software_developer"],
+      ]),
+    );
   });
 
   it("is started by hand: owner with MFA, after confirming the cost", async () => {
