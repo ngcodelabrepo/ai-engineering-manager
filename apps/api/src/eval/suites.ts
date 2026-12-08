@@ -31,6 +31,8 @@ export interface EvalSuite {
   repository: string;
   architectureSummary: string;
   technicalContext: string;
+  /** MC-6: the tickets' required skills (default JavaScript). */
+  skills?: string[];
   cases: EvalCase[];
 }
 
@@ -400,7 +402,114 @@ test("stats counts done and open items", () => {
   ],
 };
 
-export const SUITES: readonly EvalSuite[] = [SAMPLE_TODO, SAMPLE_REVIEW];
+// ---- language suites (MC-6) -------------------------------------------------------------------
+
+/** Flutter: the Flutter developer implements tickets on a small cart package (examples/). */
+export const SAMPLE_FLUTTER: EvalSuite = {
+  id: "sample-flutter",
+  title: "Sample Flutter cart",
+  kind: "implementation",
+  role: "flutter_developer",
+  repository: "examples/sample-flutter (Flutter package, flutter_test)",
+  architectureSummary: "Flutter package; state in a ChangeNotifier; flutter_test.",
+  technicalContext:
+    "Dart / Flutter, null-safe. Cart is a ChangeNotifier in lib/cart.dart; CartSummary listens to it. Tests in test/ use flutter_test (test and testWidgets).",
+  skills: ["Dart", "Flutter"],
+  cases: [
+    {
+      key: "T-1",
+      title: "Remove products from the cart",
+      description:
+        "Add `remove(String id)` to Cart. It removes the line with that product id, notifies listeners and returns true; it returns false and does not notify when the id is not in the cart.",
+      acceptanceCriteria: [
+        "remove(id) removes the line and returns true",
+        "remove(id) returns false for an unknown id and does not notify listeners",
+        "Listeners are notified once per successful removal",
+        "Unit tests cover both cases",
+      ],
+    },
+    {
+      key: "T-2",
+      title: "Change a product's quantity",
+      description:
+        "Add `setQuantity(String id, int quantity)` to Cart. A quantity of 0 removes the line; a negative quantity throws an ArgumentError; an unknown id throws a StateError.",
+      acceptanceCriteria: [
+        "setQuantity updates the line's quantity and the cart total",
+        "setQuantity(id, 0) removes the line",
+        "A negative quantity throws ArgumentError and changes nothing",
+        "An unknown id throws StateError",
+        "Unit tests cover each case",
+      ],
+    },
+    {
+      key: "T-3",
+      title: "Empty cart message",
+      description:
+        'CartSummary shows "Your cart is empty" when the cart has no items, and the count and total otherwise. It updates when items are added or removed.',
+      acceptanceCriteria: [
+        'An empty cart shows "Your cart is empty"',
+        "After adding an item the summary shows the count and total",
+        "A widget test (testWidgets) covers both states",
+      ],
+    },
+  ],
+};
+
+/** Python: the implementer extends a small to-do package (examples/), with ruff configured. */
+export const SAMPLE_PYTHON: EvalSuite = {
+  id: "sample-python",
+  title: "Sample Python to-do package",
+  kind: "implementation",
+  role: "software_developer",
+  repository: "examples/sample-python (Python package, pytest, ruff)",
+  architectureSummary: "Plain Python package; pytest; ruff.",
+  technicalContext:
+    "Python 3.11, no runtime dependencies. TodoList in todo/todo_list.py; tests in tests/ use pytest. ruff is configured (ruff.toml).",
+  skills: ["Python"],
+  cases: [
+    {
+      key: "T-1",
+      title: "Complete items",
+      description:
+        "Add `complete(item_id)` to TodoList. It marks the item done and returns it; an unknown id raises KeyError.",
+      acceptanceCriteria: [
+        "complete(item_id) sets done to True and returns the item",
+        "An unknown id raises KeyError",
+        "Tests cover both cases",
+      ],
+    },
+    {
+      key: "T-2",
+      title: "Search by title",
+      description:
+        "Add `search(text)` to TodoList returning the items whose title contains `text`, ignoring case, in the order they were added. An empty or whitespace-only text raises ValueError.",
+      acceptanceCriteria: [
+        "search matches titles case-insensitively, in insertion order",
+        "search returns an empty list when nothing matches",
+        "An empty or whitespace-only text raises ValueError",
+        "Tests cover each case",
+      ],
+    },
+    {
+      key: "T-3",
+      title: "Validate titles",
+      description:
+        "`add(title)` must reject titles that are not strings or are empty after stripping, with a ValueError. Valid titles are stored stripped.",
+      acceptanceCriteria: [
+        "add raises ValueError for non-strings, empty and whitespace-only titles",
+        "add stores the stripped title",
+        "Existing behaviour and tests keep working",
+      ],
+    },
+  ],
+};
+
+export const SUITES: readonly EvalSuite[] = [
+  SAMPLE_TODO,
+  SAMPLE_REVIEW,
+  SAMPLE_FLUTTER,
+  SAMPLE_PYTHON,
+];
 
 export function suiteById(id: string): EvalSuite | undefined {
   return SUITES.find((s) => s.id === id);

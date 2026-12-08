@@ -290,7 +290,7 @@ export class EvalService implements OnModuleInit {
             priority: "medium" as const,
             complexity: "low" as const,
             assignedRole: suite.implementerRole ?? suite.role,
-            requiredSkills: ["JavaScript"],
+            requiredSkills: suite.skills ?? ["JavaScript"],
             deliverables: ["Code", "Tests"],
             testingRequirements: ["The test command passes"],
             reviewRequirements: ["Code review"],
