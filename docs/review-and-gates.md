@@ -22,11 +22,21 @@ status `aiem/quality-gates`, so branch protection can enforce it too.
 
 ## Gates
 
-| Gate                                        | Source              | Critical                                                           |
-| ------------------------------------------- | ------------------- | ------------------------------------------------------------------ |
-| Tests (run by the platform after the agent) | sandbox             | always                                                             |
-| Each CI check run on the PR's head commit   | GitHub checks       | by default; a project can make CI advisory or ignore a named check |
-| Independent code review                     | latest review round | always                                                             |
+| Gate                                        | Source              | Critical                                                              |
+| ------------------------------------------- | ------------------- | --------------------------------------------------------------------- |
+| Tests (run by the platform after the agent) | sandbox             | always                                                                |
+| Each CI check run on the PR's head commit   | GitHub checks       | by default; a project can make CI advisory or ignore a named check    |
+| Independent code review                     | latest review round | always                                                                |
+| QA tests (acceptance criteria, MB-4)        | sandbox             | when QA is required (default)                                         |
+| Static analysis (MC-4)                      | sandbox             | when analysis is `required`; default `advisory` (shown, not blocking) |
+
+**Static analysis (MC-4).** After the tests pass, the platform runs the language's analyser in the
+same sandbox: `flutter analyze` / `dart analyze`, the project's `lint` script (TypeScript), `ruff
+check` when ruff is configured (Python), `go vet ./...` (Go). A repository without an analyser is
+**skipped with the reason** (never blocking). The policy is `analysis`: `required` (findings block
+the merge and go to the fix loop, like failing QA tests), `advisory` (shown only; the default, so
+existing projects are not blocked by lint they never enforced) or `off`. Findings never stop the
+pull request from opening. See [languages.md](languages.md).
 
 The review gate fails while the latest round has an unresolved comment of a blocking severity
 (default: blocker and major; **blocker always blocks**), when the round was rejected, or when it
@@ -40,20 +50,23 @@ failed. Pending gates wait; failed gates block.
 - **Request another review**: a new round (after fixes, MA-12). Asks for cost confirmation when
   model calls are on.
 - **Gate settings** (`PUT /orgs/:org/projects/:project/quality-gates`): blocking severities, CI
-  required/advisory, ignored checks. Approvers and owners only, with MFA, audited.
+  required/advisory, ignored checks, `qa` (required/off), `analysis` (required/advisory/off).
+  Approvers and owners only, with MFA, audited.
 
 CI results arrive by webhook (`check_run`, `check_suite`, `status`) when webhooks are on, and are
 read again whenever readiness is asked for.
 
 ## Fix loop and escalation (spec 10.4)
 
-When a review round requests changes (an unresolved blocking comment) or a critical CI check
-fails, the ticket run does not stop there:
+When a review round requests changes (an unresolved blocking comment), QA's tests fail, required
+static analysis has findings, or a critical CI check fails, the ticket run does not stop there
+(in that order of priority):
 
 1. **Fix cycle**: a new sandbox checks out the run's own `ai/` branch; the agent gets exactly the
    open findings (each comment with its file, line and suggestion, the failed checks, and why the
    previous attempt failed, if it did) and fixes them.
 2. The platform re-runs the tests. If they fail, nothing is pushed and the cycle counts as failed.
+   Otherwise it re-runs the static analysis too and records the new result.
 3. Otherwise the fix is pushed to the same pull request and a **new review round** starts.
 4. Repeat until every gate passes, or only CI is still running.
 

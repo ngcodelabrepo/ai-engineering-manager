@@ -346,6 +346,27 @@ export default async function TicketRunPage({
           {run.qaStatus === "failed" && run.qaOutput && <pre className="adr">{run.qaOutput}</pre>}
         </section>
       )}
+      {run.analysisStatus && (
+        <section className="card" aria-label="Static analysis">
+          <h2>
+            Static analysis{" "}
+            <span className="tag" data-testid="analysis-status">
+              {run.analysisStatus}
+            </span>
+          </h2>
+          {run.analysisStatus === "skipped" ? (
+            <p className="empty">Skipped: {run.analysisSummary ?? "no analyser"}.</p>
+          ) : (
+            <p>
+              <code>{run.analysisCommand}</code>, run by the platform after the tests
+              {run.analysisExitCode !== null && <> (exit {run.analysisExitCode})</>}.
+            </p>
+          )}
+          {run.analysisStatus === "failed" && run.analysisOutput && (
+            <pre className="adr">{run.analysisOutput}</pre>
+          )}
+        </section>
+      )}
       {(run.log || !finished) && (
         <section className="card">
           {finished ? (

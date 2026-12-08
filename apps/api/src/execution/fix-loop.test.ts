@@ -59,6 +59,23 @@ describe("fix loop decisions", () => {
     ).toMatchObject({ action: "escalate" });
   });
 
+  it("MC-4: fixes static analysis findings after QA's tests and before CI", () => {
+    const approved = { status: "completed" as const, outcome: "approved", error: null };
+    const clean = { blockingComments: 0, review: approved };
+    expect(decideNext(facts({ ...clean, analysis: "failed", failedChecks: 1 }))).toEqual({
+      action: "fix",
+      cycle: 1,
+      trigger: "analysis",
+    });
+    expect(decideNext(facts({ ...clean, analysis: "failed", qa: "failed" }))).toMatchObject({
+      trigger: "qa",
+    });
+    expect(decideNext(facts({ analysis: "failed" }))).toMatchObject({ trigger: "review" });
+    expect(decideNext(facts({ ...clean, analysis: "failed", cyclesDone: 3 }))).toMatchObject({
+      action: "escalate",
+    });
+  });
+
   it("stops when the gates pass or only CI is still running", () => {
     expect(decideNext(facts({ ready: true }))).toMatchObject({ action: "done" });
     expect(decideNext(facts({ blockingComments: 0 }))).toMatchObject({

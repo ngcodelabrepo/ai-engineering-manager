@@ -176,6 +176,13 @@
       "when": 1796623159502,
       "tag": "0024_language_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796665279842,
+      "tag": "0025_analysis_gate",
+      "breakpoints": true
     }
   ]
 }

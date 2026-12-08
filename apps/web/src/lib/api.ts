@@ -285,6 +285,12 @@ export interface TicketRun {
   qaSummary: string | null;
   qaModel: string | null;
   qaOutput: string | null;
+  /** MC-4: the platform's static analysis after the tests. */
+  analysisStatus: "passed" | "failed" | "skipped" | null;
+  analysisCommand: string | null;
+  analysisExitCode: number | null;
+  analysisSummary: string | null;
+  analysisOutput: string | null;
   changedFiles: string[] | null;
   agentSummary: string | null;
   log: string | null;

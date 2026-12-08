@@ -23,18 +23,21 @@ const CASES: {
   files: Record<string, string>;
   command: string;
   passed: RegExp;
+  analysis: string;
 }[] = [
   {
     language: "python",
     files: PYTHON_SAMPLE,
     command: "python -m pip install -r requirements.txt && python -m pytest",
     passed: /2 passed/,
+    analysis: "ruff check --no-cache .",
   },
   {
     language: "go",
     files: GO_SAMPLE,
     command: "go test ./...",
     passed: /^ok\s+example\.com\/calc/m,
+    analysis: "go vet ./...",
   },
 ];
 
@@ -102,6 +105,11 @@ for (const c of CASES) {
         prNumber: 1,
       });
       expect(r.testOutput).toMatch(c.passed);
+      // MC-4: the language's analyser ran after the tests and found nothing.
+      expect(r, r.analysisOutput ?? "").toMatchObject({
+        analysisStatus: "passed",
+        analysisCommand: c.analysis,
+      });
       expect(r.log).not.toContain("QA changes outside test files were discarded");
     });
 

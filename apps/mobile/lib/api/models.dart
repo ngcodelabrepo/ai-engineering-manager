@@ -219,17 +219,20 @@ class TraceRun {
     required this.status,
     required this.branch,
     required this.qaStatus,
+    this.analysisStatus,
     required this.reviews,
   });
 
   factory TraceRun.fromJson(Map<String, dynamic> json) {
     final qa = json['qa'] as Map<String, dynamic>? ?? const {};
+    final analysis = json['analysis'] as Map<String, dynamic>? ?? const {};
     return TraceRun(
       id: json['id'] as String,
       attempt: (json['attempt'] as num?)?.toInt() ?? 0,
       status: json['status'] as String? ?? '',
       branch: json['branch'] as String? ?? '',
       qaStatus: qa['status'] as String?,
+      analysisStatus: analysis['status'] as String?,
       reviews: [
         for (final r in json['reviews'] as List<dynamic>? ?? const [])
           ReviewRound.fromJson(r as Map<String, dynamic>),
@@ -242,6 +245,9 @@ class TraceRun {
   final String status;
   final String branch;
   final String? qaStatus;
+
+  /// MC-4: the platform's static analysis (passed, failed or skipped).
+  final String? analysisStatus;
   final List<ReviewRound> reviews;
 }
 

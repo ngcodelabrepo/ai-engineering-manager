@@ -8,7 +8,7 @@ export type NextStep =
   | { action: "fix"; cycle: number; trigger: FixTrigger }
   | { action: "escalate"; reason: string };
 
-export type FixTrigger = "review" | "qa" | "ci";
+export type FixTrigger = "review" | "qa" | "analysis" | "ci";
 
 export interface LoopFacts {
   runOpen: boolean;
@@ -24,6 +24,8 @@ export interface LoopFacts {
   failedChecks: number;
   /** MB-4: the QA agent's tests fail ("failed"), or it could not write them ("error"). */
   qa?: "failed" | "error" | null;
+  /** MC-4: required static analysis has findings. */
+  analysis?: "failed" | null;
   cyclesDone: number;
   maxCycles: number;
   /** False when real credits are in use and the ticket's budget is spent. */
@@ -50,9 +52,18 @@ export function decideNext(f: LoopFacts): NextStep {
   if (f.qa === "error") {
     return { action: "escalate", reason: "the QA agent could not write tests for this ticket" };
   }
-  // Review findings first (they may also explain failing tests), then QA's tests, then CI.
+  // Review findings first (they may also explain failing tests), then QA's tests, then the
+  // analyser's findings, then CI.
   const trigger: FixTrigger | null =
-    f.blockingComments > 0 ? "review" : f.qa === "failed" ? "qa" : f.failedChecks > 0 ? "ci" : null;
+    f.blockingComments > 0
+      ? "review"
+      : f.qa === "failed"
+        ? "qa"
+        : f.analysis === "failed"
+          ? "analysis"
+          : f.failedChecks > 0
+            ? "ci"
+            : null;
   if (!trigger) return { action: "done", reason: "waiting for CI checks to finish" };
   if (f.cyclesDone >= f.maxCycles) {
     return {
@@ -99,7 +110,7 @@ export function escalationSummary(s: SummaryInput): string {
       c.status === "pushed"
         ? `pushed ${c.headShaAfter?.slice(0, 7) ?? ""}, tests passed${c.reviewOutcome ? `; review: ${c.reviewOutcome.replaceAll("_", " ")}` : ""}`
         : `failed: ${oneLine(c.error ?? "unknown")}`;
-    return `${c.cycle}. Fixing ${c.trigger === "ci" ? "CI failures" : "review findings"}: ${result}`;
+    return `${c.cycle}. Fixing ${TRIGGER_LABEL[c.trigger] ?? "review findings"}: ${result}`;
   });
   return [
     `**${s.ticket.key}: ${s.ticket.title}** needs a person: ${s.reason}.`,
@@ -115,6 +126,13 @@ export function escalationSummary(s: SummaryInput): string {
     "Next: fix it on the branch and request another review, waive findings that are acceptable (approvers, with a reason), or unblock the ticket and start a new run.",
   ].join("\n");
 }
+
+const TRIGGER_LABEL: Record<string, string> = {
+  review: "review findings",
+  qa: "failing QA tests",
+  analysis: "static analysis findings",
+  ci: "CI failures",
+};
 
 function oneLine(text: string): string {
   const t = text.replace(/\s+/g, " ").trim();

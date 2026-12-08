@@ -85,6 +85,50 @@ describe("test commands per language (MC-1)", () => {
   });
 });
 
+describe("static analysis per language (MC-4)", () => {
+  it("uses the project's lint script for TypeScript, or skips with the reason", async () => {
+    const ts = LANGUAGE_PROFILES.typescript;
+    const lint = JSON.stringify({ scripts: { test: "vitest", lint: "eslint ." } });
+    expect(await ts.analysis(files({ "package.json": lint, "pnpm-lock.yaml": "" }))).toEqual({
+      command: "pnpm lint",
+    });
+    expect(await ts.analysis(files({ "package.json": lint }))).toEqual({ command: "npm run lint" });
+    expect(await ts.analysis(files({ "package.json": "{}" }))).toEqual({
+      skip: "the repository has no lint script (package.json scripts.lint)",
+    });
+    expect(await ts.analysis(files({ "package.json": "not json" }))).toHaveProperty("skip");
+  });
+
+  it("runs flutter analyze, dart analyze and go vet", async () => {
+    const flutter = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n";
+    expect(await LANGUAGE_PROFILES.dart.analysis(files({ "pubspec.yaml": flutter }))).toEqual({
+      command: "flutter analyze",
+    });
+    expect(await LANGUAGE_PROFILES.dart.analysis(files({ "pubspec.yaml": "name: x\n" }))).toEqual({
+      command: "dart analyze",
+    });
+    expect(await LANGUAGE_PROFILES.go.analysis(files({ "go.mod": "module x" }))).toEqual({
+      command: "go vet ./...",
+    });
+  });
+
+  it("runs ruff only when the project configures it", async () => {
+    const py = LANGUAGE_PROFILES.python;
+    const ruff = { command: "ruff check --no-cache ." };
+    expect(await py.analysis(files({ "ruff.toml": "" }))).toEqual(ruff);
+    expect(await py.analysis(files({ ".ruff.toml": "" }))).toEqual(ruff);
+    expect(
+      await py.analysis(files({ "pyproject.toml": "[tool.ruff]\nline-length = 100\n" })),
+    ).toEqual(ruff);
+    expect(
+      await py.analysis(files({ "pyproject.toml": "[tool.ruff.lint]\nselect = []\n" })),
+    ).toEqual(ruff);
+    expect(await py.analysis(files({ "pyproject.toml": "[project]\nname = 'x'\n" }))).toEqual({
+      skip: "ruff is not configured (ruff.toml, .ruff.toml or [tool.ruff] in pyproject.toml)",
+    });
+  });
+});
+
 describe("refusing languages without a sandbox image (MC-1)", () => {
   const sandbox = (missing: string[], docker = true) => ({
     check: async (image?: string) =>

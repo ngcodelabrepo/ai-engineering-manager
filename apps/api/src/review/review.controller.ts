@@ -145,6 +145,10 @@ export class ReviewController {
         : undefined,
       maxFixCycles: typeof body?.maxFixCycles === "number" ? body.maxFixCycles : undefined,
       qa: body?.qa === "off" ? "off" : "required",
+      analysis:
+        body?.analysis === "required" || body?.analysis === "advisory" || body?.analysis === "off"
+          ? body.analysis
+          : undefined,
     });
   }
 }

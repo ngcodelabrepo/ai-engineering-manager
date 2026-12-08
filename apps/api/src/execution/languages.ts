@@ -32,7 +32,14 @@ export interface LanguageProfile {
   testCommand(read: RepoFileReader): Promise<string | null>;
   /** Shown when there is no test command. */
   noTestsHint: string;
+  /**
+   * MC-4: the static analysis the platform runs after the tests (dependencies are installed by
+   * then), or why there is none for this repository.
+   */
+  analysis(read: RepoFileReader): Promise<Analysis>;
 }
+
+export type Analysis = { command: string } | { skip: string };
 
 const typescript: LanguageProfile = {
   language: "typescript",
@@ -48,6 +55,14 @@ const typescript: LanguageProfile = {
     return detectTestCommand(await read("package.json"), lockfiles);
   },
   noTestsHint: "package.json scripts.test",
+  async analysis(read) {
+    const pkg = parseJson(await read("package.json"));
+    const scripts = (pkg?.scripts ?? {}) as Record<string, unknown>;
+    if (typeof scripts.lint !== "string" || !scripts.lint.trim()) {
+      return { skip: "the repository has no lint script (package.json scripts.lint)" };
+    }
+    return { command: (await read("pnpm-lock.yaml")) !== undefined ? "pnpm lint" : "npm run lint" };
+  },
 };
 
 const dart: LanguageProfile = {
@@ -62,6 +77,11 @@ const dart: LanguageProfile = {
     return usesFlutter(pubspec) ? "flutter pub get && flutter test" : "dart pub get && dart test";
   },
   noTestsHint: "pubspec.yaml",
+  async analysis(read) {
+    const pubspec = await read("pubspec.yaml");
+    if (pubspec === undefined) return { skip: "the repository has no pubspec.yaml" };
+    return { command: usesFlutter(pubspec) ? "flutter analyze" : "dart analyze" };
+  },
 };
 
 const python: LanguageProfile = {
@@ -82,6 +102,15 @@ const python: LanguageProfile = {
     return null;
   },
   noTestsHint: "pyproject.toml or requirements.txt",
+  async analysis(read) {
+    const configured =
+      (await read("ruff.toml")) !== undefined ||
+      (await read(".ruff.toml")) !== undefined ||
+      /^\[tool\.ruff[\].]/m.test((await read("pyproject.toml")) ?? "");
+    return configured
+      ? { command: "ruff check --no-cache ." }
+      : { skip: "ruff is not configured (ruff.toml, .ruff.toml or [tool.ruff] in pyproject.toml)" };
+  },
 };
 
 const go: LanguageProfile = {
@@ -94,6 +123,11 @@ const go: LanguageProfile = {
     return (await read("go.mod")) === undefined ? null : "go test ./...";
   },
   noTestsHint: "go.mod",
+  async analysis(read) {
+    return (await read("go.mod")) === undefined
+      ? { skip: "the repository has no go.mod" }
+      : { command: "go vet ./..." };
+  },
 };
 
 export const LANGUAGE_PROFILES: Record<Language, LanguageProfile> = {
@@ -126,6 +160,16 @@ export function detectLanguage(rootFiles: readonly string[]): Language | null {
 /** A project without a recorded language (linked before MC-1) is treated as TypeScript. */
 export function profileFor(language: string | null | undefined): LanguageProfile {
   return isLanguage(language) ? LANGUAGE_PROFILES[language] : LANGUAGE_PROFILES.typescript;
+}
+
+function parseJson(text: string | undefined): Record<string, unknown> | null {
+  if (text === undefined) return null;
+  try {
+    const v = JSON.parse(text) as unknown;
+    return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** True when the pubspec depends on the Flutter SDK (`sdk: flutter`). */
