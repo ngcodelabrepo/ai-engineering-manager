@@ -105,6 +105,7 @@ for (const c of CASES) {
         prNumber: 1,
       });
       expect(r.testOutput).toMatch(c.passed);
+      expect(r.implementerRole).toBe("software_developer");
       // MC-4: the language's analyser ran after the tests and found nothing.
       expect(r, r.analysisOutput ?? "").toMatchObject({
         analysisStatus: "passed",

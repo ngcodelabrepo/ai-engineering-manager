@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { AuditService } from "../audit/audit.service.js";
 import { DB, type Db } from "../db/client.js";
+import { agentRoles, agentRoleVersions } from "../agents/agents.schema.js";
+import { decisions } from "../architecture/architecture.schema.js";
 import { modelInvocations } from "../gateway/gateway.schema.js";
 import type { BudgetLimits } from "../gateway/budget.js";
 import { BUDGET_LIMITS, GatewayService } from "../gateway/gateway.service.js";
@@ -23,6 +25,7 @@ import { AllocationService } from "../allocation/allocation.service.js";
 export type { TicketRunInput } from "./types.js";
 import type { FixTask } from "./steps.js";
 import type { TicketRunInput } from "./types.js";
+import { implementerFor } from "./implementers.js";
 import type { LanguageProfile } from "./languages.js";
 
 /** Stops a run with a reason a person can act on. */
@@ -763,6 +766,32 @@ export class ExecutionActivitiesService {
     await session.writeSecret("git-token", git.token);
     await session.writeSecret("gateway-token", gatewayToken);
 
+    // MC-5: the implementer configuration for the project's language, and the locked
+    // architecture decisions it follows (state management, routing, ...).
+    const implementer = implementerFor(profile.language);
+    const [roleVersion] = await this.db
+      .select({ version: agentRoleVersions.version })
+      .from(agentRoleVersions)
+      .innerJoin(agentRoles, eq(agentRoles.id, agentRoleVersions.roleId))
+      .where(eq(agentRoles.key, implementer.key))
+      .orderBy(desc(agentRoleVersions.version))
+      .limit(1);
+    const architecture = await this.db
+      .select({
+        category: decisions.category,
+        title: decisions.title,
+        selected: decisions.selected,
+      })
+      .from(decisions)
+      .where(eq(decisions.versionId, ticket.architectureVersionId));
+    if (!fix) {
+      await this.update(run.id, {
+        implementerRole: implementer.key,
+        implementerRoleVersion: roleVersion?.version ?? null,
+      });
+    }
+    note(`implementer: ${implementer.name}${roleVersion ? ` v${roleVersion.version}` : ""}`);
+
     const task = {
       runId: run.id,
       mode: run.mode,
@@ -776,6 +805,15 @@ export class ExecutionActivitiesService {
       repo: { remoteUrl: git.remoteUrl, defaultBranch: link!.defaultBranch },
       author: { name: "AIEM Agent", email: "agent@aiem.invalid" },
       testCommand: "",
+      implementer: {
+        key: implementer.key,
+        language: profile.label,
+        guidance: implementer.guidance,
+        qaGuidance: implementer.qaGuidance,
+      },
+      architecture: architecture
+        .filter((d) => d.selected)
+        .map((d) => ({ category: d.category, choice: d.selected, title: d.title })),
       ticket: {
         key: ticket.key,
         title: ticket.title,
