@@ -1,3 +1,4 @@
+import { implementerFor } from "../execution/implementers.js";
 import {
   ConflictException,
   ForbiddenException,
@@ -227,6 +228,9 @@ export class ReviewService implements OnModuleInit {
         .from(decisions)
         .where(eq(decisions.versionId, ticket!.architectureVersionId));
       const policy = await this.policy(run.projectId);
+      // MC-5: language-aware review: the implementer configuration's review points.
+      const language = await this.github.languageProfile(run.orgId, run.projectId);
+      const implementer = implementerFor(language.language);
 
       const { run: agentRun, done } = await this.agents.start(
         "code_reviewer",
@@ -239,6 +243,8 @@ export class ReviewService implements OnModuleInit {
             technicalContext: ticket!.technicalContext,
           },
           lockedArchitecture: architecture,
+          language: language.label,
+          languageGuidance: implementer.reviewGuidance,
           pullRequest: { number: run.prNumber, branch: run.branch, base: repo.defaultBranch },
           platformTestRun: {
             command: run.testCommand,

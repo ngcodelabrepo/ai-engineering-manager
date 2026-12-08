@@ -164,6 +164,9 @@ export class TraceService {
             summary: run.qaSummary,
             model: run.qaModel,
           },
+          implementer: run.implementerRole
+            ? { role: run.implementerRole, version: run.implementerRoleVersion }
+            : null,
           analysis: {
             status: run.analysisStatus,
             command: run.analysisCommand,

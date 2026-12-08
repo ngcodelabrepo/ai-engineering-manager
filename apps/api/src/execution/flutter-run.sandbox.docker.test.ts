@@ -78,6 +78,12 @@ describe.skipIf(Boolean(problem))("Flutter ticket run in a sandbox (MC-2)", () =
       prNumber: 1,
     });
     expect(r.testOutput).toMatch(/All tests passed!/);
+    // MC-5: assigned to the Flutter developer configuration (a versioned agent role).
+    expect(r).toMatchObject({
+      implementerRole: "flutter_developer",
+      implementerRoleVersion: expect.any(Number),
+    });
+    expect(r.log).toMatch(/implementer: Flutter Developer v\d+/);
     // MC-4: flutter analyze ran after the tests and found nothing.
     expect(r, r.analysisOutput ?? "").toMatchObject({
       analysisStatus: "passed",

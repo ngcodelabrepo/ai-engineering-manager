@@ -149,13 +149,22 @@ describe("independent review and quality gates", () => {
 
         // A separate agent run of a different role, allocated as a code review.
         const [agent] = await app.db
-          .select({ role: agentRoles.key, allocationId: agentRuns.allocationId })
+          .select({
+            role: agentRoles.key,
+            allocationId: agentRuns.allocationId,
+            input: agentRuns.input,
+          })
           .from(agentRuns)
           .innerJoin(agentRoleVersions, eq(agentRoleVersions.id, agentRuns.roleVersionId))
           .innerJoin(agentRoles, eq(agentRoles.id, agentRoleVersions.roleId))
           .where(eq(agentRuns.id, r.agentRunId));
         expect(agent!.role).toBe("code_reviewer");
         expect(agent!.allocationId).not.toBe(run.allocationId);
+        // MC-5: the review is language-aware.
+        expect(agent!.input).toMatchObject({
+          language: "TypeScript / Node.js",
+          languageGuidance: expect.stringContaining("idioms"),
+        });
         const [decision] = await app.db
           .select()
           .from(allocationDecisions)

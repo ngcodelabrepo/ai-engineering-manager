@@ -112,6 +112,7 @@ describe.skipIf(Boolean(problem))("ticket run in a sandbox (scripted agent)", ()
     expect(r.qaModel).toMatch(/^anthropic\//);
     expect(r.log).toContain("--- QA: tests for the acceptance criteria ---");
     expect(r.testOutput).toMatch(/pass 1/);
+    expect(r.implementerRole).toBe("software_developer");
     // MC-4: the project's lint script ran after the tests.
     expect(r).toMatchObject({ analysisStatus: "passed", analysisCommand: "npm run lint" });
     expect(r.log).toMatch(/--- static analysis ---\n\$ npm run lint[\s\S]*\(exit 0\)/);

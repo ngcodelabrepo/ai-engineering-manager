@@ -78,6 +78,16 @@ export default async function TicketRunPage({
           {run.mode === "scripted" ? "scripted check (model calls off)" : run.model.split(",")[0]} ·
           US$
           {run.costUsd.toFixed(4)} in {run.modelCalls} model calls
+          {run.implementerRole && (
+            <>
+              {" "}
+              · implementer{" "}
+              <span data-testid="implementer">
+                {run.implementerRole.replaceAll("_", " ")}
+                {run.implementerRoleVersion !== null && ` v${run.implementerRoleVersion}`}
+              </span>
+            </>
+          )}
         </span>
       </p>
       {!finished && <RefreshWhileGenerating />}

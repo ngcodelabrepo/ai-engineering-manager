@@ -5,12 +5,13 @@ import {
   technicalLeadConsolidation,
   technicalLeadReview,
 } from "./architecture.js";
+import { IMPLEMENTERS, implementerRole } from "../../execution/implementers.js";
 import { codeReviewer } from "./code-reviewer.js";
 import { projectPlanner } from "./planner.js";
 import { productManager } from "./product-manager.js";
 import type { RoleDefinition } from "./types.js";
 
-/** Every role the platform knows. Developers and reviewers are added in later tickets. */
+/** Every role the platform knows; implementers (MC-5) by language. */
 export const ROLE_DEFINITIONS: RoleDefinition[] = [
   productManager,
   solutionArchitect,
@@ -20,6 +21,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
   technicalLeadConsolidation,
   projectPlanner,
   codeReviewer,
+  ...IMPLEMENTERS.map(implementerRole),
 ];
 
 export type { RoleDefinition } from "./types.js";

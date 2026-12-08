@@ -117,5 +117,5 @@ export const qaRunId = (ticketRunId: string) => `${ticketRunId}:qa`;
  * infra/sandbox/agent-runner.mjs; the platform checks the QA commit against it as well.
  */
 export const TEST_PATH =
-  /(^|\/)(test|tests|__tests__|spec|specs)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|dart)$|(^|\/)test_[^/]*\.py$/;
+  /(^|\/)(test|tests|__tests__|spec|specs|integration_test)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|dart)$|(^|\/)test_[^/]*\.py$/;
 export const isTestPath = (path: string) => TEST_PATH.test(path);
