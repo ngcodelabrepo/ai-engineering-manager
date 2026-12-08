@@ -120,7 +120,19 @@ Rules:
 
 /** Test files only: what the QA agent may add or change. Kept in step with steps.ts isTestPath. */
 const TEST_PATH =
-  /(^|\/)(test|tests|__tests__|spec|specs)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|dart)$|(^|\/)test_[^/]*\.py$/;
+  /(^|\/)(test|tests|__tests__|spec|specs|integration_test)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|dart)$|(^|\/)test_[^/]*\.py$/;
+
+/**
+ * MC-5: the implementer configuration's guidance for the project's language, and the locked
+ * architecture decisions to follow. Both come from the platform in task.json.
+ */
+function projectGuidance(t, which) {
+  const text = t.implementer?.[which];
+  const decisions = (t.architecture ?? []).map((d) => `- ${d.category}: ${d.choice}`).join("\n");
+  return `${text ? `\n\nProject (${t.implementer.language}):\n${text}` : ""}${
+    decisions ? `\n\nLocked architecture decisions (follow them):\n${decisions}` : ""
+  }`;
+}
 
 function qaPrompt(t) {
   const k = t.ticket;
@@ -139,7 +151,8 @@ ${k.acceptanceCriteria.map((c, i) => `${i + 1}. ${c}`).join("\n")}`;
 const QA_RULES = `You are a QA engineer in an AI engineering organisation, working in a sandbox.
 
 Rules:
-- Add or change TEST FILES ONLY (in the project's test folders or *.test.* / *.spec.* files).
+- Add or change TEST FILES ONLY (in the project's test folders, *.test.* / *.spec.* files, or the
+  language's test file names: *_test.dart, *_test.go, test_*.py).
   Never change the implementation: anything outside test files is discarded by the platform.
 - Use the project's existing test framework and style. Do not add dependencies.
 - Run the test command: TEST_COMMAND. If one of your tests fails because the implementation does
@@ -166,7 +179,7 @@ async function runAgent({ t, prompt, rules, model, tokenFile }) {
       systemPrompt: {
         type: "preset",
         preset: "claude_code",
-        append: rules.replace("TEST_COMMAND", t.testCommand),
+        append: rules.replace("TEST_COMMAND", t.testCommand) + projectGuidance(t, "qaGuidance"),
       },
       tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
       allowedTools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
@@ -302,7 +315,7 @@ async function implement() {
         systemPrompt: {
           type: "preset",
           preset: "claude_code",
-          append: RULES.replace("TEST_COMMAND", t.testCommand),
+          append: RULES.replace("TEST_COMMAND", t.testCommand) + projectGuidance(t, "guidance"),
         },
         tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
         allowedTools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],

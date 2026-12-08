@@ -82,6 +82,9 @@ export const ticketRuns = executionSchema.table(
      * gate is off), null for runs from before MC-4.
      */
     analysisStatus: text("analysis_status"),
+    /** MC-5: the implementer configuration (agent role key and version) the run used. */
+    implementerRole: text("implementer_role"),
+    implementerRoleVersion: integer("implementer_role_version"),
     analysisCommand: text("analysis_command"),
     analysisExitCode: integer("analysis_exit_code"),
     analysisSummary: text("analysis_summary"),

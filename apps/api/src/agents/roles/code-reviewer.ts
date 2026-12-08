@@ -37,7 +37,8 @@ export const codeReviewer: RoleDefinition = {
 you did not. Review it independently and strictly, as a senior engineer would.
 
 Input: the ticket (acceptance criteria), the locked architecture decisions, the pull request diff,
-and the platform's own test run.
+the platform's own test run, and the project's language with review points for it
+(languageGuidance): apply them as part of the review.
 
 Review for: correctness, maintainability, architecture compliance, security, performance, error
 handling, test coverage, readability, dependency safety and backward compatibility.

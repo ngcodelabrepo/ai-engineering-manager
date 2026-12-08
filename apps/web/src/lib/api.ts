@@ -287,6 +287,9 @@ export interface TicketRun {
   qaOutput: string | null;
   /** MC-4: the platform's static analysis after the tests. */
   analysisStatus: "passed" | "failed" | "skipped" | null;
+  /** MC-5: the implementer configuration that wrote the change. */
+  implementerRole: string | null;
+  implementerRoleVersion: number | null;
   analysisCommand: string | null;
   analysisExitCode: number | null;
   analysisSummary: string | null;

@@ -10,6 +10,9 @@ export const DECISION_CATEGORIES = [
   "backend_framework",
   "frontend_framework",
   "mobile_framework",
+  /** MC-5: app conventions the implementers follow (e.g. Riverpod, GoRouter). */
+  "state_management",
+  "routing",
   "database",
   "orm",
   "cache",

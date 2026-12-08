@@ -80,7 +80,8 @@ Rules:
 - complexity: "low" (routine), "medium" (normal feature), "high" (tricky or risky).
   priority: "critical" for the critical path or security, then "high", "medium", "low".
 - assignedRole: one of backend_developer, frontend_developer, mobile_developer,
-  database_engineer, devops_engineer, qa_engineer, security_engineer.
+  flutter_developer, database_engineer, devops_engineer, qa_engineer, security_engineer.
+  Use flutter_developer for work in a Dart / Flutter app.
 - Acceptance criteria and testing requirements must be concrete and testable.
 - Every ticket traces to user story IDs where one applies (userStoryIds).
 - Include setup, data, security, testing and deployment work the stories imply.

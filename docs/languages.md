@@ -66,3 +66,22 @@ fails the run with the hint of what is missing (for example `pubspec.yaml`).
 Unless `AIEM_SANDBOX_ALLOW_HOSTS` is set, a run may reach its profile's package hosts plus the
 platform API. Setting `AIEM_SANDBOX_ALLOW_HOSTS` (comma-separated) replaces the profile hosts for
 every language; an empty value allows no package hosts at all.
+
+## Implementers (MC-5)
+
+Each language has an **implementer configuration**, versioned like every agent role (seeded into
+`agents.agent_role_versions`; a run records the role and version it used, shown on the run page
+and in the trace). Allocation is unchanged: Tier 2–3 by the ticket's complexity, the reviewer one
+tier above.
+
+| Configuration        | Languages              | Adds                                                                                                                                                 |
+| -------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flutter_developer`  | Dart / Flutter         | sound null-safe Dart, small widgets with logic outside them, disposal, `mounted` checks, flutter_test unit and widget tests, `flutter analyze` clean |
+| `software_developer` | TypeScript, Python, Go | the language's idioms and the project's conventions                                                                                                  |
+
+Every ticket of a project runs with the configuration for the project's language. The agent also
+gets the **locked architecture decisions** (now including `state_management` and `routing`, for
+example Riverpod and GoRouter) and is told to follow them rather than introduce a second approach.
+QA gets the language's test conventions (for Flutter: `*_test.dart` under `test/`, `testWidgets`;
+`integration_test/` counts as tests), and the code reviewer gets the language's review points.
+The planner can assign `flutter_developer` to tickets in a Dart / Flutter app.
