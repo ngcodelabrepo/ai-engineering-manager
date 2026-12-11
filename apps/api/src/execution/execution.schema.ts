@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   index,
   integer,
   jsonb,
@@ -83,6 +84,16 @@ export const ticketRuns = executionSchema.table(
      */
     analysisStatus: text("analysis_status"),
     /** MC-5: the implementer configuration (agent role key and version) the run used. */
+    /**
+     * MD-2: the Android build after the tests and analysis (Flutter apps). "passed" / "failed",
+     * "skipped" (not an app, or the gate is off; buildSummary says why), null before MD-2.
+     */
+    buildStatus: text("build_status"),
+    buildCommand: text("build_command"),
+    buildExitCode: integer("build_exit_code"),
+    buildSummary: text("build_summary"),
+    buildOutput: text("build_output"),
+    buildDurationMs: integer("build_duration_ms"),
     implementerRole: text("implementer_role"),
     implementerRoleVersion: integer("implementer_role_version"),
     analysisCommand: text("analysis_command"),
@@ -120,6 +131,7 @@ export const fixTriggerEnum = executionSchema.enum("fix_trigger", [
   "ci",
   "qa",
   "analysis",
+  "build",
 ]);
 export const fixStatusEnum = executionSchema.enum("fix_status", ["running", "pushed", "failed"]);
 
@@ -151,5 +163,36 @@ export const fixCycles = executionSchema.table(
   (t) => [uniqueIndex("fix_cycles_run_cycle_idx").on(t.ticketRunId, t.cycle)],
 );
 
+/** MD-2: files a run built (a debug APK), kept in object storage until they expire. */
+export const buildArtifacts = executionSchema.table(
+  "build_artifacts",
+  {
+    id: uuid("id").primaryKey().$defaultFn(uuidv7),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    ticketRunId: uuid("ticket_run_id")
+      .notNull()
+      .references(() => ticketRuns.id),
+    /** "apk" for now; CI artifacts come with MD-3. */
+    kind: text("kind").notNull(),
+    name: text("name").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    sha256: text("sha256").notNull(),
+    storageKey: text("storage_key").notNull(),
+    /** The commit it was built from. */
+    headSha: text("head_sha"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Set when the expired file was removed from storage. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("build_artifacts_run_idx").on(t.ticketRunId),
+    index("build_artifacts_expires_idx").on(t.expiresAt),
+  ],
+);
+
+export type BuildArtifactRow = typeof buildArtifacts.$inferSelect;
 export type TicketRunRow = typeof ticketRuns.$inferSelect;
 export type FixCycleRow = typeof fixCycles.$inferSelect;

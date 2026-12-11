@@ -149,6 +149,10 @@ export class ReviewController {
         body?.analysis === "required" || body?.analysis === "advisory" || body?.analysis === "off"
           ? body.analysis
           : undefined,
+      build:
+        body?.build === "required" || body?.build === "advisory" || body?.build === "off"
+          ? body.build
+          : undefined,
     });
   }
 }

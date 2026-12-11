@@ -141,6 +141,8 @@ export const gatePolicies = reviewSchema.table("gate_policies", {
   qa: text("qa").notNull().default("required"),
   /** MC-4: static analysis findings "required" (block, and go to the fix loop), "advisory", "off". */
   analysis: text("analysis").notNull().default("advisory"),
+  /** MD-2: the Android build of Flutter apps "required", "advisory" or "off". */
+  build: text("build").notNull().default("advisory"),
   updatedBy: uuid("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

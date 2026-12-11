@@ -27,6 +27,17 @@ export const SANDBOX_DEFAULTS = {
   outputBytes: 1024 * 1024,
 } as const;
 
+/** The pnpm script that builds an image (each language image needs the shared base first). */
+export function buildScriptFor(image: string): string {
+  const scripts: Record<string, string> = {
+    [SANDBOX_IMAGES.dart]: "pnpm sandbox:images && pnpm sandbox:images:dart",
+    [SANDBOX_IMAGES.python]: "pnpm sandbox:images && pnpm sandbox:images:python",
+    [SANDBOX_IMAGES.go]: "pnpm sandbox:images && pnpm sandbox:images:go",
+    [SANDBOX_IMAGES.android]: "pnpm sandbox:images && pnpm sandbox:images:android",
+  };
+  return scripts[image] ?? "pnpm sandbox:images";
+}
+
 /** Hosts every TypeScript run may reach unless the caller narrows the list. */
 export const DEFAULT_ALLOW_HOSTS = ["registry.npmjs.org"];
 
@@ -262,7 +273,7 @@ export class SandboxRunner {
     if (!(await this.docker.ping())) return `Docker is not reachable at ${this.docker.socketPath}`;
     for (const img of [image, SANDBOX_IMAGES.egress]) {
       if (!(await this.docker.imageExists(img))) {
-        return `image ${img} is missing: run "pnpm sandbox:images"`;
+        return `image ${img} is missing: run "${buildScriptFor(img)}"`;
       }
     }
     return null;

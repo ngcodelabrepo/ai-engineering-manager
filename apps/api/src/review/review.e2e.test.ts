@@ -380,6 +380,7 @@ describe("independent review and quality gates", () => {
         maxFixCycles: 3,
         qa: "required",
         analysis: "advisory",
+        build: "advisory",
       });
       expect((await app.call("GET", url, { token: viewer })).body.ciChecks).toBe("advisory");
       await app.call("PUT", url, { token: approverMfa, body: {} }); // back to defaults

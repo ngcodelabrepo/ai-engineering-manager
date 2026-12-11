@@ -30,6 +30,7 @@ import {
   readiness,
   reviewGate,
   analysisGate,
+  buildGate,
   qaGate,
   testsGate,
   type Gate,
@@ -128,6 +129,7 @@ export class ReviewService implements OnModuleInit {
           maxFixCycles: row.maxFixCycles,
           qa: row.qa as GatePolicy["qa"],
           analysis: row.analysis as GatePolicy["analysis"],
+          build: row.build as GatePolicy["build"],
         })
       : DEFAULT_POLICY;
   }
@@ -404,6 +406,7 @@ export class ReviewService implements OnModuleInit {
       testsGate(run.testExitCode, run.testCommand),
       qaGate(run, policy),
       analysisGate(run, policy),
+      buildGate(run, policy),
     ];
 
     const repo = await this.github.repoRef(run.orgId, run.projectId);

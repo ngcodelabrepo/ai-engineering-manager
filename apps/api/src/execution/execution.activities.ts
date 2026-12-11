@@ -15,7 +15,12 @@ import { reviews } from "../review/review.schema.js";
 import { ReviewService } from "../review/review.service.js";
 import { SandboxRunner, type ExecResult, type SandboxSession } from "../sandbox/runner.js";
 import { EXECUTION_CONFIG, SANDBOX_RUNNER, type ExecutionConfig } from "./config.js";
-import { fixCycles, ticketRuns, type TicketRunRow } from "./execution.schema.js";
+import {
+  type BuildArtifactRow,
+  fixCycles,
+  ticketRuns,
+  type TicketRunRow,
+} from "./execution.schema.js";
 import { decideNext, escalationSummary, type NextStep } from "./fix-loop.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { LiveLog } from "./live-log.js";
@@ -25,8 +30,9 @@ import { AllocationService } from "../allocation/allocation.service.js";
 export type { TicketRunInput } from "./types.js";
 import type { FixTask } from "./steps.js";
 import type { TicketRunInput } from "./types.js";
+import { BuildsService } from "./builds.service.js";
 import { implementerFor } from "./implementers.js";
-import type { LanguageProfile } from "./languages.js";
+import { ANDROID_BUILD, type LanguageProfile } from "./languages.js";
 
 /** Stops a run with a reason a person can act on. */
 class RunFailure extends Error {
@@ -74,6 +80,7 @@ export class ExecutionActivitiesService {
     @Inject(BUDGET_LIMITS) private readonly limits: BudgetLimits,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(AllocationService) private readonly allocations: AllocationService,
+    @Inject(BuildsService) private readonly builds: BuildsService,
   ) {}
 
   private async update(id: string, values: Partial<typeof ticketRuns.$inferInsert>) {
@@ -102,6 +109,7 @@ export class ExecutionActivitiesService {
         testCommand,
         allocation,
         profile,
+        android,
       } = await this.workspace(run, ticket, note);
       session = opened;
       await this.update(run.id, { status: "implementing", testCommand });
@@ -146,6 +154,8 @@ export class ExecutionActivitiesService {
       }
       // MC-4: the language's static analysis, after the tests (findings go to the fix loop).
       await this.analysisStep(run, session, profile, note, stream);
+      // MD-2: Flutter apps get a debug APK.
+      const artifact = await this.buildStep(run, session, profile, android, note, stream);
 
       await this.update(run.id, { status: "pushing" });
       const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note, stream);
@@ -178,6 +188,7 @@ export class ExecutionActivitiesService {
         prUrl: pr.url,
         log: await live.stop(),
       });
+      await this.announceBuild(run, artifact, String(pushed.head ?? ""));
       // Submit for independent review (spec 10.1), by another agent one tier higher.
       await session.close().catch(() => undefined);
       session = undefined;
@@ -226,6 +237,7 @@ export class ExecutionActivitiesService {
           : null,
       analysis:
         found.policy.analysis === "required" && run.analysisStatus === "failed" ? "failed" : null,
+      build: found.policy.build === "required" && run.buildStatus === "failed" ? "failed" : null,
       cyclesDone: cycles.length,
       maxCycles: found.policy.maxFixCycles,
       budgetLeft: await this.budgetLeft(run),
@@ -240,7 +252,7 @@ export class ExecutionActivitiesService {
   async fixCycle(args: {
     input: TicketRunInput;
     cycle: number;
-    trigger: "review" | "qa" | "analysis" | "ci";
+    trigger: "review" | "qa" | "analysis" | "build" | "ci";
   }): Promise<string> {
     const run = await this.load(args.input);
     const [existing] = await this.db
@@ -275,6 +287,10 @@ export class ExecutionActivitiesService {
       previousFailure:
         previous?.status === "failed"
           ? (previous.error ?? "the previous fix attempt failed")
+          : null,
+      buildFailure:
+        run.buildStatus === "failed" && run.buildCommand
+          ? { command: run.buildCommand, output: tail(run.buildOutput ?? "", 6000) }
           : null,
       analysisFailure:
         run.analysisStatus === "failed" && run.analysisCommand
@@ -344,10 +360,19 @@ export class ExecutionActivitiesService {
       if (tests.timedOut) throw new RunFailure("the tests timed out");
       if (tests.exitCode !== 0) throw new RunFailure(`the tests failed (exit ${tests.exitCode})`);
       await this.analysisStep(run, session, opened.profile, note, stream);
+      const artifact = await this.buildStep(
+        run,
+        session,
+        opened.profile,
+        opened.android,
+        note,
+        stream,
+      );
       const pushed = await this.step(session, ["push"], this.config.timeouts.pushMs, note, stream);
       if (pushed.status !== "pushed")
         throw new RunFailure(`push failed: ${pushed.message ?? "unknown"}`);
       const head = String(pushed.head ?? "");
+      await this.announceBuild(run, artifact, head);
       await session.close().catch(() => undefined);
       session = undefined;
 
@@ -471,6 +496,14 @@ export class ExecutionActivitiesService {
               },
             ]
           : []),
+        ...(found.policy.build === "required" && run.buildStatus === "failed"
+          ? [
+              {
+                name: "Android build",
+                summary: `The debug APK did not build (exit ${run.buildExitCode ?? "none"})`,
+              },
+            ]
+          : []),
         ...(found.policy.analysis === "required" && run.analysisStatus === "failed"
           ? [
               {
@@ -544,6 +577,96 @@ export class ExecutionActivitiesService {
         and(eq(modelInvocations.orgId, run.orgId), eq(modelInvocations.ticketId, run.ticketId)),
       );
     return this.limits.perTicketUsd - Number(spent?.usd ?? 0) >= 0.05;
+  }
+
+  /** MD-2: a Flutter app (android/ at the root) whose build gate is not off. */
+  private async isAndroidApp(run: TicketRunRow, profile: LanguageProfile): Promise<boolean> {
+    if (profile.language !== "dart") return false;
+    if ((await this.review.policy(run.projectId)).build === "off") return false;
+    const ref = await this.github.repoRef(run.orgId, run.projectId);
+    if (!ref) return false;
+    try {
+      const root = await this.github.client.listRootFiles(ref, run.branch);
+      return root.includes("android");
+    } catch {
+      try {
+        return (await this.github.client.listRootFiles(ref, ref.defaultBranch)).includes("android");
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  /**
+   * MD-2: builds a Flutter app's debug APK after the tests and analysis, and stores it. A failing
+   * build never stops the pull request: with the gate "required" it goes to the fix loop.
+   */
+  private async buildStep(
+    run: TicketRunRow,
+    session: SandboxSession,
+    profile: LanguageProfile,
+    android: boolean,
+    note: (t: string) => void,
+    stream: (t: string) => void,
+  ): Promise<BuildArtifactRow | null> {
+    if (profile.language !== "dart") return null;
+    const policy = await this.review.policy(run.projectId);
+    const skip = async (summary: string) => {
+      note(`--- build skipped: ${summary} ---`);
+      await this.update(run.id, {
+        buildStatus: "skipped",
+        buildCommand: null,
+        buildExitCode: null,
+        buildOutput: null,
+        buildDurationMs: null,
+        buildSummary: summary,
+      });
+      return null;
+    };
+    if (policy.build === "off") return skip("the build is switched off for this project");
+    if (!android) return skip("not an Android app (no android/ folder)");
+    note("--- android build ---");
+    note(`$ ${ANDROID_BUILD.command}`);
+    const started = Date.now();
+    const r = await session.exec(["sh", "-c", ANDROID_BUILD.command], {
+      cwd: "repo",
+      timeoutMs: this.config.timeouts.buildMs ?? 30 * 60_000,
+      outputBytes: 512 * 1024,
+      onOutput: stream,
+    });
+    const durationMs = Date.now() - started;
+    note(`(exit ${r.exitCode ?? "none"}, ${Math.round(durationMs / 1000)} s)`);
+    const apkPath = `repo/${ANDROID_BUILD.apkPath}`;
+    const apk = r.exitCode === 0 ? (await session.readFiles(apkPath)).get(apkPath) : undefined;
+    const passed = r.exitCode === 0 && apk !== undefined;
+    await this.update(run.id, {
+      buildStatus: passed ? "passed" : "failed",
+      buildCommand: ANDROID_BUILD.command,
+      buildExitCode: r.exitCode,
+      buildOutput: tail(r.stdout + r.stderr, 20_000),
+      buildDurationMs: durationMs,
+      buildSummary: r.timedOut
+        ? "the build timed out"
+        : r.exitCode === 0 && !apk
+          ? `the build finished but ${ANDROID_BUILD.apkPath} is missing`
+          : null,
+    });
+    if (!passed) return null;
+    const artifact = await this.builds.storeApk(run, apk);
+    note(`built ${artifact.name}: ${artifact.sizeBytes} bytes, sha256 ${artifact.sha256}`);
+    return artifact;
+  }
+
+  /** After the push: the build records its commit and the pull request hears about it. */
+  private async announceBuild(run: TicketRunRow, artifact: BuildArtifactRow | null, head: string) {
+    if (!artifact) return;
+    try {
+      const updated = await this.builds.attachHead(artifact.id, head);
+      const [fresh] = await this.db.select().from(ticketRuns).where(eq(ticketRuns.id, run.id));
+      await this.builds.commentOnPullRequest(fresh ?? run, updated ?? artifact);
+    } catch (err) {
+      this.log.warn(`run ${run.id}: build not announced: ${String(err)}`);
+    }
   }
 
   /**
@@ -726,6 +849,8 @@ export class ExecutionActivitiesService {
     testCommand: string;
     allocation: Awaited<ReturnType<ExecutionActivitiesService["allocation"]>>;
     profile: LanguageProfile;
+    /** MD-2: a Flutter app with an android/ folder, built after the tests. */
+    android: boolean;
   }> {
     const allocation = await this.allocation(run);
     const apiUrl = this.config.sandboxApiUrl.replace(/\/$/, "");
@@ -757,10 +882,18 @@ export class ExecutionActivitiesService {
     const profile = await this.github.languageProfile(run.orgId, run.projectId);
     note(`language: ${profile.label} (${profile.image})`);
 
+    // MD-2: a Flutter app is built after its tests, so its whole run uses the Android build
+    // image (Flutter plus the Android SDK), with the build's hosts and room.
+    const android = await this.isAndroidApp(run, profile);
+    if (android) note(`android build: ${ANDROID_BUILD.image}`);
     const session = await this.sandbox.open({
       runId: run.id,
-      image: profile.image,
-      allowHosts: [...(this.config.allowHosts ?? profile.allowHosts), apiHost],
+      image: android ? ANDROID_BUILD.image : profile.image,
+      allowHosts: [
+        ...(this.config.allowHosts ?? (android ? ANDROID_BUILD.allowHosts : profile.allowHosts)),
+        apiHost,
+      ],
+      ...(android ? ANDROID_BUILD.limits : {}),
       env: { GIT_TERMINAL_PROMPT: "0", AIEM_RUN_ID: run.id },
     });
     await session.writeSecret("git-token", git.token);
@@ -848,7 +981,7 @@ export class ExecutionActivitiesService {
       );
     }
     await session.writeFiles({ ".aiem/task.json": JSON.stringify({ ...task, testCommand }) });
-    return { session, testCommand, allocation, profile };
+    return { session, testCommand, allocation, profile, android };
   }
 
   /** Runs one agent-runner step and returns its AIEM_RESULT line. */

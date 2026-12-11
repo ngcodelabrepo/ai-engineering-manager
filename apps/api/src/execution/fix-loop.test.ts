@@ -76,6 +76,18 @@ describe("fix loop decisions", () => {
     });
   });
 
+  it("MD-2: fixes a failing required build after analysis findings and before CI", () => {
+    const approved = { status: "completed" as const, outcome: "approved", error: null };
+    const clean = { blockingComments: 0, review: approved };
+    expect(decideNext(facts({ ...clean, build: "failed", failedChecks: 1 }))).toMatchObject({
+      action: "fix",
+      trigger: "build",
+    });
+    expect(decideNext(facts({ ...clean, build: "failed", analysis: "failed" }))).toMatchObject({
+      trigger: "analysis",
+    });
+  });
+
   it("stops when the gates pass or only CI is still running", () => {
     expect(decideNext(facts({ ready: true }))).toMatchObject({ action: "done" });
     expect(decideNext(facts({ blockingComments: 0 }))).toMatchObject({

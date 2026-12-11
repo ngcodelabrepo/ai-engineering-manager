@@ -63,6 +63,8 @@ export class FakeGitHub implements GitHubApp {
   readonly checks = new Map<string, CheckRun[]>();
   /** Reviews and commit statuses posted by the platform. */
   readonly reviews: Array<ReviewInput & { number: number }> = [];
+  /** MD-2: plain pull request comments. */
+  readonly comments: Array<{ number: number; body: string }> = [];
   readonly statuses: Array<{
     sha: string;
     state: CommitState;
@@ -264,6 +266,11 @@ export class FakeGitHub implements GitHubApp {
 
   async checkRuns(_repo: RepoRef, sha: string): Promise<CheckRun[]> {
     return this.checks.get(sha) ?? [];
+  }
+
+  async createIssueComment(_repo: RepoRef, number: number, body: string) {
+    this.comments.push({ number, body });
+    return { id: this.comments.length };
   }
 
   async createReview(_repo: RepoRef, number: number, review: ReviewInput) {

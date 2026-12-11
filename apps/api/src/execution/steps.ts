@@ -107,6 +107,8 @@ export interface FixTask {
   qaFailure?: { command: string; output: string; files: string[] } | null;
   /** MC-4: the static analyser's findings (required analysis). */
   analysisFailure?: { command: string; output: string } | null;
+  /** MD-2: the Android build's output (required build). */
+  buildFailure?: { command: string; output: string } | null;
 }
 
 /** The gateway run id of a ticket run's QA agent: its own per-run cap, the same ticket cap. */

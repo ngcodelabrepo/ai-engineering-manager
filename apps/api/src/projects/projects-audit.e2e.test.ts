@@ -130,6 +130,8 @@ describe("projects: audit events and attachment confirmation", () => {
       delete: async (key) => {
         deleted.push(key);
       },
+      put: async () => undefined,
+      presignGet: async () => "unused",
     };
     const pending = await app.call("POST", `${base()}/attachments`, {
       token: owner,

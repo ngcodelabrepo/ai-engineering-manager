@@ -29,6 +29,7 @@ status `aiem/quality-gates`, so branch protection can enforce it too.
 | Independent code review                     | latest review round | always                                                                |
 | QA tests (acceptance criteria, MB-4)        | sandbox             | when QA is required (default)                                         |
 | Static analysis (MC-4)                      | sandbox             | when analysis is `required`; default `advisory` (shown, not blocking) |
+| Android build (MD-2, Flutter apps)          | sandbox             | when build is `required`; default `advisory`                          |
 
 **Static analysis (MC-4).** After the tests pass, the platform runs the language's analyser in the
 same sandbox: `flutter analyze` / `dart analyze`, the project's `lint` script (TypeScript), `ruff
@@ -50,7 +51,7 @@ failed. Pending gates wait; failed gates block.
 - **Request another review**: a new round (after fixes, MA-12). Asks for cost confirmation when
   model calls are on.
 - **Gate settings** (`PUT /orgs/:org/projects/:project/quality-gates`): blocking severities, CI
-  required/advisory, ignored checks, `qa` (required/off), `analysis` (required/advisory/off).
+  required/advisory, ignored checks, `qa` (required/off), `analysis` (required/advisory/off), `build` (required/advisory/off).
   Approvers and owners only, with MFA, audited.
 
 CI results arrive by webhook (`check_run`, `check_suite`, `status`) when webhooks are on, and are

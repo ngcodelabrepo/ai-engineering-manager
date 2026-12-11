@@ -1,5 +1,6 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   NotFound,
   PutObjectCommand,
@@ -15,6 +16,10 @@ export interface Storage {
   head(key: string): Promise<{ sizeBytes: number } | null>;
   /** Deletes an object; succeeds if it is already gone. */
   delete(key: string): Promise<void>;
+  /** MD-2: stores an object the platform produced (a build artifact). */
+  put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** MD-2: a short-lived URL to download an object, saved under `filename`. */
+  presignGet(key: string, filename: string): Promise<string>;
 }
 
 /** Nest injection token for the Storage implementation. */
@@ -82,5 +87,29 @@ export class S3Storage implements Storage {
 
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.config.bucket, Key: key }));
+  }
+
+  async put(key: string, body: Buffer, contentType: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        ContentLength: body.length,
+      }),
+    );
+  }
+
+  presignGet(key: string, filename: string): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        ResponseContentDisposition: `attachment; filename="${filename.replace(/["\\\r\n]/g, "_")}"`,
+      }),
+      { expiresIn: 900 },
+    );
   }
 }

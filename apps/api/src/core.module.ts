@@ -59,6 +59,8 @@ const unconfiguredStorage: Storage = {
   presignPut: notConfigured,
   head: notConfigured,
   delete: notConfigured,
+  put: notConfigured,
+  presignGet: notConfigured,
 };
 
 /** Process-wide dependencies, built in main.ts (or by tests) and shared with every module. */

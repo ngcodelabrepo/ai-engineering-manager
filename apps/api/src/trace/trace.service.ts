@@ -167,6 +167,12 @@ export class TraceService {
           implementer: run.implementerRole
             ? { role: run.implementerRole, version: run.implementerRoleVersion }
             : null,
+          build: {
+            status: run.buildStatus,
+            exitCode: run.buildExitCode,
+            durationMs: run.buildDurationMs,
+            summary: run.buildSummary,
+          },
           analysis: {
             status: run.analysisStatus,
             command: run.analysisCommand,

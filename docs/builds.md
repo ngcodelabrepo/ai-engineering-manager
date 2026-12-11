@@ -36,3 +36,29 @@ portal (`plugins.gradle.org`, `plugins-artifacts.gradle.org`) and Gradle's distr
 **Tests.** `apps/api/src/sandbox/android.sandbox.docker.test.ts` checks the hardening and builds a
 debug APK of a freshly created Flutter app as the sandbox user, through the allow-list. CI runs it
 in its own job (`Android build image`), with `AIEM_REQUIRE_ANDROID_IMAGE=1`.
+
+## Build step and artifacts (MD-2)
+
+For a **Flutter app** (a Dart project with an `android/` folder at the root), the platform builds a
+debug APK after the tests, QA and static analysis, in the same sandbox. Such a run uses the Android
+build image from the start (it has Flutter too), with the build's hosts and room. Projects that
+are not apps are unaffected; their build is recorded as skipped with the reason.
+
+**Gate.** `build` in a project's quality gates (`PUT …/quality-gates`): `required` (a failing build
+blocks the merge and goes to the fix loop, after QA and analysis findings and before CI),
+`advisory` (the default: shown, never blocking) or `off` (no build; the run uses the plain Flutter
+image). A failing build never stops the pull request from opening.
+
+**Artifacts.** A built APK goes to object storage (`builds/<org>/<run>/<id>/app-debug.apk`) with
+its size, SHA-256 and the commit it was built from. It is kept for `AIEM_BUILD_RETENTION_DAYS`
+(default 14); an hourly job removes expired files and keeps the record. The run page lists the
+builds; **Download** asks the API for a link valid for 15 minutes (organisation members only).
+The pull request gets a comment with the size, checksum and a link to the run page (never to the
+file itself). The run records the build's status, output and duration, also shown in the trace.
+
+| Setting                     | Default | What                     |
+| --------------------------- | ------- | ------------------------ |
+| `AIEM_BUILD_TIMEOUT_MIN`    | 30      | Time limit for one build |
+| `AIEM_BUILD_RETENTION_DAYS` | 14      | Days a build is kept     |
+
+API: `GET /orgs/:orgId/ticket-runs/:runId/builds`, `GET /orgs/:orgId/builds/:id/download`.

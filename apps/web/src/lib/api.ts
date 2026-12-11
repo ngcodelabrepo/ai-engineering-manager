@@ -288,6 +288,12 @@ export interface TicketRun {
   /** MC-4: the platform's static analysis after the tests. */
   analysisStatus: "passed" | "failed" | "skipped" | null;
   /** MC-5: the implementer configuration that wrote the change. */
+  /** MD-2: the Android build of a Flutter app. */
+  buildStatus: "passed" | "failed" | "skipped" | null;
+  buildExitCode: number | null;
+  buildSummary: string | null;
+  buildOutput: string | null;
+  buildDurationMs: number | null;
   implementerRole: string | null;
   implementerRoleVersion: number | null;
   analysisCommand: string | null;
@@ -628,4 +634,17 @@ export interface AutonomyView {
     key: string;
     title: string;
   }[];
+}
+
+/** MD-2: a file a run built. */
+export interface BuildArtifact {
+  id: string;
+  kind: "apk";
+  name: string;
+  sizeBytes: number;
+  sha256: string;
+  headSha: string | null;
+  expiresAt: string;
+  deletedAt: string | null;
+  createdAt: string;
 }
