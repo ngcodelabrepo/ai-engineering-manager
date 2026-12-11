@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analysisGate,
+  buildGate,
   qaGate,
   ciGates,
   commentableLines,
@@ -96,6 +97,7 @@ describe("merge policy", () => {
       maxFixCycles: 3,
       qa: "required",
       analysis: "advisory",
+      build: "advisory",
     });
     expect(normalisePolicy({ maxFixCycles: 99 }).maxFixCycles).toBe(10);
     expect(normalisePolicy({ maxFixCycles: -1 }).maxFixCycles).toBe(0);
@@ -263,5 +265,47 @@ describe("static analysis gate (MC-4)", () => {
       critical: false,
     });
     expect(normalisePolicy({ analysis: "loud" as never }).analysis).toBe("advisory");
+  });
+});
+
+describe("Android build gate (MD-2)", () => {
+  const run = (o: Partial<Parameters<typeof buildGate>[0]> = {}) => ({
+    buildStatus: null,
+    buildExitCode: null,
+    buildSummary: null,
+    ...o,
+  });
+  const failed = run({ buildStatus: "failed", buildExitCode: 1 });
+
+  it("is advisory by default and blocks only when required", () => {
+    const advisory = normalisePolicy({});
+    expect(advisory.build).toBe("advisory");
+    expect(buildGate(failed, advisory)).toMatchObject({
+      key: "build",
+      status: "failed",
+      critical: false,
+      summary: "The debug APK did not build (exit 1) (advisory)",
+    });
+    const required = normalisePolicy({ build: "required" });
+    expect(readiness([buildGate(failed, required)])).toMatchObject({
+      ready: false,
+      blockers: ["Android build: The debug APK did not build (exit 1)"],
+    });
+    expect(buildGate(run({ buildStatus: "passed", buildExitCode: 0 }), required)).toMatchObject({
+      status: "passed",
+      critical: true,
+    });
+  });
+
+  it("is skipped, never blocking, for non-apps, runs without a build, or when off", () => {
+    const required = normalisePolicy({ build: "required" });
+    expect(
+      buildGate(run({ buildStatus: "skipped", buildSummary: "not an Android app" }), required),
+    ).toMatchObject({ status: "skipped", critical: false, summary: "Skipped: not an Android app" });
+    expect(buildGate(run(), required)).toMatchObject({ status: "skipped", critical: false });
+    expect(buildGate(failed, normalisePolicy({ build: "off" }))).toMatchObject({
+      status: "skipped",
+      critical: false,
+    });
   });
 });

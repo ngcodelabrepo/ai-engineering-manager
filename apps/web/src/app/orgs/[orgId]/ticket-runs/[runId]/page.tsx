@@ -4,6 +4,7 @@ import {
   handlePageError,
   type Me,
   type MergeReadiness,
+  type BuildArtifact,
   type MergeRequest,
   type Review,
   type TicketRun,
@@ -37,6 +38,7 @@ export default async function TicketRunPage({
   const { orgId, runId } = await params;
   let run: TicketRun, me: Me, reviews: Review[], merge: MergeReadiness | null;
   let requests: MergeRequest[];
+  let builds: BuildArtifact[];
   try {
     [run, me, { reviews }] = await Promise.all([
       api<TicketRun>(`/orgs/${orgId}/ticket-runs/${runId}`),
@@ -44,6 +46,7 @@ export default async function TicketRunPage({
       api<{ reviews: Review[] }>(`/orgs/${orgId}/ticket-runs/${runId}/reviews`),
     ]);
     requests = await api<MergeRequest[]>(`/orgs/${orgId}/ticket-runs/${runId}/merge-requests`);
+    builds = await api<BuildArtifact[]>(`/orgs/${orgId}/ticket-runs/${runId}/builds`);
     merge =
       run.status === "pr_opened"
         ? await api<MergeReadiness>(`/orgs/${orgId}/ticket-runs/${runId}/merge-readiness`)
@@ -354,6 +357,51 @@ export default async function TicketRunPage({
             </details>
           )}
           {run.qaStatus === "failed" && run.qaOutput && <pre className="adr">{run.qaOutput}</pre>}
+        </section>
+      )}
+      {run.buildStatus && (
+        <section className="card" aria-label="Android build">
+          <h2>
+            Android build{" "}
+            <span className="tag" data-testid="build-status">
+              {run.buildStatus}
+            </span>
+          </h2>
+          {run.buildStatus === "skipped" ? (
+            <p className="empty">Skipped: {run.buildSummary ?? "nothing to build"}.</p>
+          ) : (
+            <p>
+              Debug APK built by the platform after the tests
+              {run.buildDurationMs !== null && <> in {Math.round(run.buildDurationMs / 1000)} s</>}
+              {run.buildExitCode !== null && <> (exit {run.buildExitCode})</>}
+              {run.buildSummary && <>: {run.buildSummary}</>}.
+            </p>
+          )}
+          {builds.length > 0 && (
+            <ul className="list" aria-label="Builds">
+              {builds.map((b) => {
+                const gone = b.deletedAt !== null || new Date(b.expiresAt) <= new Date();
+                return (
+                  <li key={b.id}>
+                    <strong>{b.name}</strong> · {(b.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                    {b.headSha && <> · {b.headSha.slice(0, 7)}</>} · SHA-256{" "}
+                    <code title={b.sha256}>{b.sha256.slice(0, 16)}…</code> ·{" "}
+                    {gone ? (
+                      <span className="empty">expired</span>
+                    ) : (
+                      <>
+                        <a href={`/orgs/${orgId}/builds/${b.id}/download`}>Download</a> (kept until{" "}
+                        {new Date(b.expiresAt).toLocaleDateString()})
+                      </>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {run.buildStatus === "failed" && run.buildOutput && (
+            <pre className="adr">{run.buildOutput}</pre>
+          )}
         </section>
       )}
       {run.analysisStatus && (

@@ -91,6 +91,12 @@ add ignore comments unless a finding is clearly wrong, and say so in your summar
 $ ${f.analysisFailure.command}
 ${f.analysisFailure.output}\n`
     : "";
+  const build = f.buildFailure
+    ? `\nThe Android build of the app fails. Fix the cause in the code or its Android
+configuration; the platform builds it again after the tests.
+$ ${f.buildFailure.command}
+${f.buildFailure.output}\n`
+    : "";
   const checks = f.failedChecks
     .map((c) => `- ${c.name}: ${c.summary}${c.detailsUrl ? ` (${c.detailsUrl})` : ""}`)
     .join("\n");
@@ -98,7 +104,7 @@ ${f.analysisFailure.output}\n`
 
 Your earlier change is already on this branch and was reviewed. Address every finding below with
 the smallest change that resolves it, keep the acceptance criteria met, and run the tests.
-${f.reviewSummary ? `\nReviewer's summary: ${f.reviewSummary}\n` : ""}${comments ? `\nReview findings to fix:\n${comments}\n` : ""}${qa}${analysis}${checks ? `\nFailing CI checks:\n${checks}\n` : ""}${f.previousFailure ? `\nThe previous fix attempt failed: ${f.previousFailure}\n` : ""}
+${f.reviewSummary ? `\nReviewer's summary: ${f.reviewSummary}\n` : ""}${comments ? `\nReview findings to fix:\n${comments}\n` : ""}${qa}${analysis}${build}${checks ? `\nFailing CI checks:\n${checks}\n` : ""}${f.previousFailure ? `\nThe previous fix attempt failed: ${f.previousFailure}\n` : ""}
 The original ticket, for reference:
 
 ${prompt(t)}`;

@@ -16,7 +16,18 @@ export interface ExecutionConfig {
   allowHosts?: string[];
   /** Agent turns per run (each turn is one model call). */
   maxTurns: number;
-  timeouts: { prepareMs: number; agentMs: number; testMs: number; pushMs: number };
+  timeouts: {
+    prepareMs: number;
+    agentMs: number;
+    testMs: number;
+    pushMs: number;
+    /** MD-2: the Android build (default 30 minutes). */
+    buildMs?: number;
+  };
+  /** MD-2: days a run's builds are kept (default 14; AIEM_BUILD_RETENTION_DAYS). */
+  buildRetentionDays?: number;
+  /** MD-2: how often expired builds are removed (default hourly; 0 turns it off). */
+  buildCleanupMs?: number;
   /** How often a working run's log is written for the live view (default 1000 ms). */
   liveLogMs?: number;
 }
@@ -39,6 +50,8 @@ export function executionConfigFromEnv(
       agentMs: Number(env.AIEM_AGENT_TIMEOUT_MIN ?? 30) * 60_000,
       testMs: 15 * 60_000,
       pushMs: 5 * 60_000,
+      buildMs: Number(env.AIEM_BUILD_TIMEOUT_MIN ?? 30) * 60_000,
     },
+    buildRetentionDays: Number(env.AIEM_BUILD_RETENTION_DAYS ?? 14),
   };
 }

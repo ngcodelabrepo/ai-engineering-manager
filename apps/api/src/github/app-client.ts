@@ -112,6 +112,8 @@ export interface GitHubApp {
   checkRuns(repo: RepoRef, sha: string): Promise<CheckRun[]>;
   /** Posts a review (as comments; the platform's own gates decide merging). */
   createReview(repo: RepoRef, number: number, review: ReviewInput): Promise<{ id: number }>;
+  /** MD-2: a plain comment on a pull request (pull_requests: write). */
+  createIssueComment(repo: RepoRef, number: number, body: string): Promise<{ id: number }>;
   /** Sets a commit status (statuses: write), so branch protection can require it. */
   setCommitStatus(
     repo: RepoRef,
@@ -189,6 +191,9 @@ export class UnconfiguredGitHubApp implements GitHubApp {
     return Promise.reject(new GitHubNotConfigured());
   }
   checkRuns(): Promise<CheckRun[]> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  createIssueComment(): Promise<{ id: number }> {
     return Promise.reject(new GitHubNotConfigured());
   }
   createReview(): Promise<{ id: number }> {
@@ -422,6 +427,18 @@ export class GitHubAppClient implements GitHubApp {
           })),
         },
       },
+    );
+    return { id: res.id };
+  }
+
+  async createIssueComment(repo: RepoRef, number: number, body: string) {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      pull_requests: "write",
+      metadata: "read",
+    });
+    const res = await this.request<{ id: number }>(
+      `/repos/${repo.fullName}/issues/${number}/comments`,
+      { method: "POST", token, body: { body } },
     );
     return { id: res.id };
   }

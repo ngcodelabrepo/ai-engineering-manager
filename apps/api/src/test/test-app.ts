@@ -52,6 +52,8 @@ export async function startTestApp(
   const presigned: Array<{ key: string; contentType: string; sizeBytes: number }> = [];
   /** In-memory object store: tests "upload" by setting objects.set(key, sizeBytes). */
   const objects = new Map<string, number>();
+  /** Bodies stored by the platform itself (MD-2 build artifacts). */
+  const bodies = new Map<string, Buffer>();
   const storage: Storage = {
     presignPut: async (key, contentType, sizeBytes) => {
       presigned.push({ key, contentType, sizeBytes });
@@ -60,7 +62,14 @@ export async function startTestApp(
     head: async (key) => (objects.has(key) ? { sizeBytes: objects.get(key)! } : null),
     delete: async (key) => {
       objects.delete(key);
+      bodies.delete(key);
     },
+    put: async (key, body) => {
+      objects.set(key, body.length);
+      bodies.set(key, body);
+    },
+    presignGet: async (key, filename) =>
+      `https://storage.test/${key}?download=${encodeURIComponent(filename)}&signature=fake`,
   };
 
   @Module({
@@ -134,6 +143,7 @@ export async function startTestApp(
     token: auth.token,
     presigned,
     objects,
+    bodies,
     /** Direct database access for tests that must bypass the API (e.g. tampering). */
     pglite,
     db: db as unknown as Db,

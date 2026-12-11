@@ -8,7 +8,7 @@ export type NextStep =
   | { action: "fix"; cycle: number; trigger: FixTrigger }
   | { action: "escalate"; reason: string };
 
-export type FixTrigger = "review" | "qa" | "analysis" | "ci";
+export type FixTrigger = "review" | "qa" | "analysis" | "build" | "ci";
 
 export interface LoopFacts {
   runOpen: boolean;
@@ -26,6 +26,8 @@ export interface LoopFacts {
   qa?: "failed" | "error" | null;
   /** MC-4: required static analysis has findings. */
   analysis?: "failed" | null;
+  /** MD-2: a required Android build failed. */
+  build?: "failed" | null;
   cyclesDone: number;
   maxCycles: number;
   /** False when real credits are in use and the ticket's budget is spent. */
@@ -61,9 +63,11 @@ export function decideNext(f: LoopFacts): NextStep {
         ? "qa"
         : f.analysis === "failed"
           ? "analysis"
-          : f.failedChecks > 0
-            ? "ci"
-            : null;
+          : f.build === "failed"
+            ? "build"
+            : f.failedChecks > 0
+              ? "ci"
+              : null;
   if (!trigger) return { action: "done", reason: "waiting for CI checks to finish" };
   if (f.cyclesDone >= f.maxCycles) {
     return {
@@ -131,6 +135,7 @@ const TRIGGER_LABEL: Record<string, string> = {
   review: "review findings",
   qa: "failing QA tests",
   analysis: "static analysis findings",
+  build: "a failing Android build",
   ci: "CI failures",
 };
 

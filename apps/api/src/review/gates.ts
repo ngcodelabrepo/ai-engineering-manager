@@ -21,6 +21,8 @@ export interface GatePolicy {
   qa: "required" | "off";
   /** MC-4: the language's static analysis (flutter analyze, lint script, ruff, go vet). */
   analysis: "required" | "advisory" | "off";
+  /** MD-2: the Android build of Flutter apps. */
+  build: "required" | "advisory" | "off";
 }
 
 export const DEFAULT_POLICY: GatePolicy = {
@@ -30,6 +32,7 @@ export const DEFAULT_POLICY: GatePolicy = {
   maxFixCycles: 3,
   qa: "required",
   analysis: "advisory",
+  build: "advisory",
 };
 
 /** Applies the floors to a requested policy. */
@@ -53,6 +56,7 @@ export function normalisePolicy(p: Partial<GatePolicy>): GatePolicy {
     qa: p.qa === "off" ? "off" : "required",
     analysis:
       p.analysis === "required" || p.analysis === "off" ? p.analysis : DEFAULT_POLICY.analysis,
+    build: p.build === "required" || p.build === "off" ? p.build : DEFAULT_POLICY.build,
   };
 }
 
@@ -182,6 +186,47 @@ export function analysisGate(
         status: "skipped",
         summary: "Analysis did not run for this run",
       };
+  }
+}
+
+/** MD-2: the platform's Android build of a Flutter app. */
+export function buildGate(
+  run: {
+    buildStatus: string | null;
+    buildExitCode: number | null;
+    buildSummary: string | null;
+  },
+  policy: GatePolicy,
+): Gate {
+  const base = {
+    key: "build",
+    label: "Android build",
+    critical: policy.build === "required",
+    source: "platform" as const,
+  };
+  if (policy.build === "off") {
+    return { ...base, status: "skipped", summary: "The build is switched off for this project" };
+  }
+  switch (run.buildStatus) {
+    case "passed":
+      return { ...base, status: "passed", summary: "Debug APK built" };
+    case "failed":
+      return {
+        ...base,
+        status: "failed",
+        summary: `The debug APK did not build (exit ${run.buildExitCode ?? "none"})${
+          policy.build === "advisory" ? " (advisory)" : ""
+        }`,
+      };
+    case "skipped":
+      return {
+        ...base,
+        critical: false,
+        status: "skipped",
+        summary: `Skipped: ${run.buildSummary ?? "nothing to build"}`,
+      };
+    default:
+      return { ...base, critical: false, status: "skipped", summary: "No build for this run" };
   }
 }
 
