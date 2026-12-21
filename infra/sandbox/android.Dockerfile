@@ -38,11 +38,19 @@ RUN chmod 0755 /usr/local/bin/aiem-flutter-build-apk \
       /home/sandbox/.android /opt/gradle-cache/daemon /opt/gradle-cache/native \
       /opt/gradle-cache/caches/*/fileHashes /opt/gradle-cache/caches/journal-1 \
  && find /opt/gradle-cache -name '*.lock' -delete \
- && chmod -R a+rX "${ANDROID_HOME}" /opt/gradle-cache /opt/flutter
+ # Flutter's Gradle plugin is an included build inside the SDK, and Gradle writes its .gradle and
+ # build folders next to it, which the read-only SDK cannot take. Keep the warmed plugin (with its
+ # compiled output) aside, and point the SDK's folder at a per-run copy in the workspace, which the
+ # build helper makes.
+ && mv /opt/flutter/packages/flutter_tools/gradle /opt/flutter-gradle-plugin \
+ && find /opt/flutter-gradle-plugin -name '*.lock' -delete \
+ && ln -s /workspace/.flutter-gradle-plugin /opt/flutter/packages/flutter_tools/gradle \
+ && chmod -R a+rX "${ANDROID_HOME}" /opt/gradle-cache /opt/flutter /opt/flutter-gradle-plugin
 WORKDIR /workspace
 USER 10001:10001
 # Build-time check as the sandbox user, the way runs build (see the script).
 RUN cd /tmp && flutter create --platforms=android --project-name check check >/dev/null \
- && cd check && WORKSPACE=/tmp/ws aiem-flutter-build-apk \
- && cd / && rm -rf /tmp/check /tmp/ws /home/sandbox/.config /home/sandbox/.dart-tool \
-      /home/sandbox/.flutter /home/sandbox/.android /home/sandbox/.pub-cache
+ && cd check && aiem-flutter-build-apk \
+ && cd / && rm -rf /tmp/check /workspace/.gradle /workspace/.tmp /workspace/.flutter-gradle-plugin \
+      /home/sandbox/.config /home/sandbox/.dart-tool /home/sandbox/.flutter /home/sandbox/.android \
+      /home/sandbox/.pub-cache

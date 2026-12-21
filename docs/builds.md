@@ -25,6 +25,10 @@ Android Gradle plugin's dependencies. Nothing is installed into the SDK while a 
 - the warmed dependencies as Gradle's read-only cache (`GRADLE_RO_DEP_CACHE`), so most builds
   download nothing;
 - no Gradle daemon, at most two workers, and Kotlin compiling inside Gradle's process.
+- a writable copy of Flutter's own Gradle plugin. It is an included build inside the SDK, and
+  Gradle writes its `.gradle` and `build` folders next to it; the image moves the warmed plugin to
+  `/opt/flutter-gradle-plugin` and links the SDK's folder to `/workspace/.flutter-gradle-plugin`,
+  which the helper fills for each run.
 
 A build gets more room than a test run: 4 GB of memory, 2048 processes and a 6 GB workspace.
 Anything it still downloads goes through the egress proxy, to the Dart hosts plus `dl.google.com`,

@@ -4,9 +4,14 @@
 # and Gradle runs native helpers it unpacks. Dependencies come from the image's read-only cache
 # first, then through the egress proxy.
 set -eu
-WORKSPACE="${WORKSPACE:-/workspace}"
+# The image links the SDK's Gradle plugin folder to /workspace, so builds use /workspace.
+WORKSPACE=/workspace
 export GRADLE_USER_HOME="$WORKSPACE/.gradle"
 mkdir -p "$GRADLE_USER_HOME/wrapper" "$WORKSPACE/.tmp"
+# Flutter's Gradle plugin, writable for this run (the SDK's folder points here; see the image).
+if [ ! -d "$WORKSPACE/.flutter-gradle-plugin" ]; then
+  cp -R /opt/flutter-gradle-plugin "$WORKSPACE/.flutter-gradle-plugin"
+fi
 # The Gradle distribution from the warm-up, so the wrapper need not download it again.
 if [ -d /opt/gradle-cache/wrapper/dists ] && [ ! -d "$GRADLE_USER_HOME/wrapper/dists" ]; then
   cp -R /opt/gradle-cache/wrapper/dists "$GRADLE_USER_HOME/wrapper/dists"
