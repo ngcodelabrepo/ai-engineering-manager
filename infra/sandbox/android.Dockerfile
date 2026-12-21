@@ -50,7 +50,7 @@ WORKDIR /workspace
 USER 10001:10001
 # Build-time check as the sandbox user, the way runs build (see the script).
 RUN cd /tmp && flutter create --platforms=android --project-name check check >/dev/null \
- && cd check && aiem-flutter-build-apk \
+ && cd check && AIEM_BUILD_DIAGNOSE=1 aiem-flutter-build-apk \
  && cd / && rm -rf /tmp/check /workspace/.gradle /workspace/.tmp /workspace/.flutter-gradle-plugin \
       /home/sandbox/.config /home/sandbox/.dart-tool /home/sandbox/.flutter /home/sandbox/.android \
       /home/sandbox/.pub-cache

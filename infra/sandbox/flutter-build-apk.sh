@@ -18,5 +18,16 @@ if [ -d /opt/gradle-cache/wrapper/dists ] && [ ! -d "$GRADLE_USER_HOME/wrapper/d
 fi
 export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Djava.io.tmpdir=$WORKSPACE/.tmp ${GRADLE_OPTS:-}"
 # Kotlin compiles inside Gradle's process: no separate Kotlin daemon to fit into the sandbox.
-exec env "ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process" \
+set +e
+env "ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process" \
   flutter build apk --debug "$@"
+status=$?
+# Flutter shows only Gradle's last words. With AIEM_BUILD_DIAGNOSE=1 a failed build is run again
+# by Gradle directly, with its stack trace, so the real cause is in the log.
+if [ "$status" -ne 0 ] && [ "${AIEM_BUILD_DIAGNOSE:-}" = "1" ] && [ -x android/gradlew ]; then
+  echo "--- aiem: Gradle again with --stacktrace (diagnosis) ---"
+  (cd android && env "ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process" \
+    ./gradlew assembleDebug --stacktrace --info 2>&1 \
+    | grep -v "^\s*at org.gradle.internal\|^\s*at java.base" | tail -250)
+fi
+exit "$status"
