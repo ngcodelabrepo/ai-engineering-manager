@@ -25,27 +25,45 @@ RUN apt-get update \
  && rm /tmp/tools.zip \
  && yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null \
  && "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install platform-tools >/dev/null
+# The SDK packages Flutter's app template uses (seen in its warm-up build), installed up front in
+# their own layer, retried: a dropped download then costs one retry, not the whole build.
+ARG ANDROID_PACKAGES="platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358"
+RUN for attempt in 1 2 3; do \
+      "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install ${ANDROID_PACKAGES} >/dev/null \
+        && break; \
+      echo "sdkmanager failed (attempt ${attempt}), retrying"; sleep 15; \
+      [ "${attempt}" = 3 ] && exit 1; \
+    done
 COPY flutter-build-apk.sh /usr/local/bin/aiem-flutter-build-apk
-# Warm up with Flutter's own app template: this installs exactly the platforms, build-tools and
-# NDK the template asks for, the Gradle distribution, and the Android Gradle plugin's
-# dependencies (into the read-only cache). Nothing has to be installed into the SDK at run time.
+# Warm up with Flutter's own app template: this installs anything else the template asks for, the
+# Gradle distribution, Flutter's Android engine jars and the Android Gradle plugin's dependencies
+# (into the read-only cache). Nothing has to be installed into the SDK at run time. Large
+# downloads (the engine jars are 100-200 MB each) are retried by Gradle and by the loop.
 RUN chmod 0755 /usr/local/bin/aiem-flutter-build-apk \
  && export GRADLE_USER_HOME=/opt/gradle-cache PUB_CACHE=/opt/flutter/.pub-cache \
+      GRADLE_OPTS="-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=300000 -Dorg.gradle.internal.repository.max.retries=8 -Dorg.gradle.internal.repository.initial.backoff=2000" \
  && flutter config --android-sdk "${ANDROID_HOME}" >/dev/null \
  && flutter create --platforms=android --project-name warm /tmp/warm >/dev/null \
- && cd /tmp/warm && flutter build apk --debug \
+ && cd /tmp/warm \
+ && for attempt in 1 2 3; do \
+      flutter build apk --debug && break; \
+      echo "warm-up build failed (attempt ${attempt}), retrying"; sleep 30; \
+      [ "${attempt}" = 3 ] && exit 1; \
+    done \
  && cd / && rm -rf /tmp/warm /home/sandbox/.config /home/sandbox/.dart-tool /home/sandbox/.flutter \
       /home/sandbox/.android /opt/gradle-cache/daemon /opt/gradle-cache/native \
       /opt/gradle-cache/caches/*/fileHashes /opt/gradle-cache/caches/journal-1 \
- && find /opt/gradle-cache -name '*.lock' -delete \
- # Flutter's Gradle plugin is an included build inside the SDK, and Gradle writes its .gradle and
- # build folders next to it, which the read-only SDK cannot take. Keep the warmed plugin (with its
- # compiled output) aside, and point the SDK's folder at a per-run copy in the workspace, which the
- # build helper makes.
- && mv /opt/flutter/packages/flutter_tools/gradle /opt/flutter-gradle-plugin \
+ && find /opt/gradle-cache -name '*.lock' -delete
+# Flutter's Gradle plugin is an included build inside the SDK, and Gradle writes its .gradle and
+# build folders next to it, which the read-only SDK cannot take. Keep the warmed plugin (with its
+# compiled output) aside, and point the SDK's folder at a per-run copy in the workspace, which the
+# build helper makes. Only files the sandbox user cannot read get their mode changed (changing
+# every file would copy the whole SDK into a new layer).
+RUN mv /opt/flutter/packages/flutter_tools/gradle /opt/flutter-gradle-plugin \
  && find /opt/flutter-gradle-plugin -name '*.lock' -delete \
  && ln -s /workspace/.flutter-gradle-plugin /opt/flutter/packages/flutter_tools/gradle \
- && chmod -R a+rX "${ANDROID_HOME}" /opt/gradle-cache /opt/flutter /opt/flutter-gradle-plugin
+ && find "${ANDROID_HOME}" /opt/gradle-cache /opt/flutter /opt/flutter-gradle-plugin \
+      \( -type d ! -perm -0055 -o -type f ! -perm -0044 \) -exec chmod a+rX {} +
 WORKDIR /workspace
 USER 10001:10001
 # Build-time check as the sandbox user, the way runs build (see the script).
