@@ -54,7 +54,7 @@ describe.skipIf(Boolean(problem))("Android build image (MD-1)", () => {
       timeoutMs: 1_400_000,
       outputBytes: 4 * 1024 * 1024,
     });
-    expect(r.exitCode, (r.stdout + r.stderr).slice(-6000)).toBe(0);
+    expect(r.exitCode, `oomKilled=${r.oomKilled}\n${(r.stdout + r.stderr).slice(-6000)}`).toBe(0);
     expect(r.stdout).toMatch(/app-debug\.apk/);
     for (const e of r.egress.filter((x) => x.allowed)) {
       expect(ANDROID_BUILD.allowHosts).toContain(e.host);
