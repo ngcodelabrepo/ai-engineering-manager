@@ -30,7 +30,9 @@ const SEED = {
  * way a real ticket run records it (pull request, test result, independent review, fix cycles),
  * and the harness scores what the pipeline recorded.
  */
-describe("evaluation harness", () => {
+// Each simulated evaluation runs its cases through the whole pipeline (about 2 s
+// for five cases on a 2-core machine), and one test runs three of them.
+describe("evaluation harness", { timeout: 30_000 }, () => {
   const gh = new FakeGitHub();
   let app: Awaited<ReturnType<typeof startTestApp>>;
   let orgId: string, owner: string, mfa: string, projectId: string;
