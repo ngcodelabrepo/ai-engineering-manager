@@ -60,6 +60,13 @@ export interface SessionSpec {
   cpus?: number;
   pids?: number;
   workspaceMb?: number;
+  /**
+   * MD-1: keep /workspace on disk instead of in memory. The default workspace is tmpfs, and what a
+   * build writes there counts against the sandbox's memory; an Android build writes gigabytes
+   * (Gradle's caches and outputs). On disk, workspaceMb is not enforced; the volume is removed
+   * with the sandbox.
+   */
+  workspaceOnDisk?: boolean;
 }
 
 export interface SandboxSpec extends SessionSpec {
@@ -328,11 +335,16 @@ export class SandboxRunner {
       await d.call("POST", "/volumes/create", {
         Name: volume,
         Driver: "local",
-        DriverOpts: {
-          type: "tmpfs",
-          device: "tmpfs",
-          o: `size=${spec.workspaceMb ?? SANDBOX_DEFAULTS.workspaceMb}m,uid=10001,gid=10001,mode=0755`,
-        },
+        // On disk, the new volume takes the image's /workspace (owned by the sandbox user).
+        ...(spec.workspaceOnDisk
+          ? {}
+          : {
+              DriverOpts: {
+                type: "tmpfs",
+                device: "tmpfs",
+                o: `size=${spec.workspaceMb ?? SANDBOX_DEFAULTS.workspaceMb}m,uid=10001,gid=10001,mode=0755`,
+              },
+            }),
         Labels: labels,
       });
       created.volume = volume;

@@ -219,6 +219,27 @@ describe.skipIf(Boolean(problem))("sandbox runner on Docker", () => {
     });
   });
 
+  it("MD-1: can keep the workspace on disk, writable by the sandbox user, outside its memory", async () => {
+    const r = await runner.run({
+      runId: "disk-workspace",
+      allowHosts: [],
+      workspaceOnDisk: true,
+      memoryMb: 256,
+      command: [
+        "sh",
+        "-c",
+        // 400 MB written to the workspace would not fit a 256 MB sandbox if it were in memory.
+        "id -u; head -c 419430400 /dev/zero > /workspace/big && wc -c < /workspace/big; grep -c ' /workspace tmpfs ' /proc/mounts || true",
+      ],
+      timeoutMs: 120_000,
+    });
+    expect(r.exitCode, r.stdout + r.stderr).toBe(0);
+    const [uid, size, tmpfsMounts] = r.stdout.trim().split("\n");
+    expect(uid).toBe("10001");
+    expect(size).toBe(String(400 * 1024 * 1024));
+    expect(tmpfsMounts).toBe("0");
+  });
+
   it("reaps leftovers from crashed processes", async () => {
     // A unique name each time, so an earlier interrupted test run can't get in the way.
     const run = `orphan-${Date.now().toString(36)}`;

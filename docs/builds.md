@@ -32,7 +32,10 @@ Android Gradle plugin's dependencies. Nothing is installed into the SDK while a 
   `/opt/flutter-gradle-plugin` and links the SDK's folder to `/workspace/.aiem-flutter/gradle` (the folder must be named `gradle`: Gradle names the included build after it),
   which the helper fills for each run.
 
-A build gets more room than a test run: 6 GB of memory, 4096 processes and a 6 GB workspace.
+A build gets more room than a test run: 6 GB of memory and 4096 processes, and its workspace is
+**on disk** rather than in memory. Other sandboxes keep `/workspace` in tmpfs, where everything
+written counts as memory; an Android build writes gigabytes of Gradle caches and outputs, which
+made the kernel kill it. The disk workspace is removed with the sandbox.
 Anything it still downloads goes through the egress proxy, to the Dart hosts plus `dl.google.com`,
 `maven.google.com`, Maven Central (`repo.maven.apache.org`, `repo1.maven.org`), the Gradle plugin
 portal (`plugins.gradle.org`, `plugins-artifacts.gradle.org`) and Gradle's distribution hosts
