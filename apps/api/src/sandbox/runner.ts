@@ -27,6 +27,9 @@ export const SANDBOX_DEFAULTS = {
   outputBytes: 1024 * 1024,
 } as const;
 
+/** Creating a sandbox container may first unpack its image. */
+const CREATE_TIMEOUT_MS = 10 * 60_000;
+
 /** The pnpm script that builds an image (each language image needs the shared base first). */
 export function buildScriptFor(image: string): string {
   const scripts: Record<string, string> = {
@@ -368,30 +371,38 @@ export class SandboxRunner {
       await d.call("POST", `/containers/${egress.Id}/start`);
       await waitForListening(d, egress.Id);
 
-      const sandbox = await d.call<{ Id: string }>("POST", `/containers/create?name=${name}`, {
-        Image: image,
-        Entrypoint: KEEPER,
-        Cmd: [],
-        Env: env,
-        User: "10001:10001",
-        WorkingDir: "/workspace",
-        Labels: labels,
-        HostConfig: {
-          ...hardening,
-          NetworkMode: network,
-          Memory: memoryMb * 1024 * 1024,
-          MemorySwap: memoryMb * 1024 * 1024,
-          NanoCpus: Math.round((spec.cpus ?? SANDBOX_DEFAULTS.cpus) * 1e9),
-          PidsLimit: spec.pids ?? SANDBOX_DEFAULTS.pids,
-          Ulimits: [{ Name: "nofile", Soft: 4096, Hard: 4096 }],
-          Tmpfs: {
-            "/tmp": `rw,nosuid,nodev,size=${SANDBOX_DEFAULTS.tmpMb}m`,
-            "/home/sandbox": `rw,nosuid,nodev,size=${SANDBOX_DEFAULTS.homeMb}m,uid=10001,gid=10001`,
-            [SECRETS_DIR]: "rw,nosuid,nodev,noexec,size=1m,uid=10001,gid=10001,mode=0700",
+      const sandbox = await d.call<{ Id: string }>(
+        "POST",
+        `/containers/create?name=${name}`,
+        {
+          Image: image,
+          Entrypoint: KEEPER,
+          Cmd: [],
+          Env: env,
+          User: "10001:10001",
+          WorkingDir: "/workspace",
+          Labels: labels,
+          HostConfig: {
+            ...hardening,
+            NetworkMode: network,
+            Memory: memoryMb * 1024 * 1024,
+            MemorySwap: memoryMb * 1024 * 1024,
+            NanoCpus: Math.round((spec.cpus ?? SANDBOX_DEFAULTS.cpus) * 1e9),
+            PidsLimit: spec.pids ?? SANDBOX_DEFAULTS.pids,
+            Ulimits: [{ Name: "nofile", Soft: 4096, Hard: 4096 }],
+            Tmpfs: {
+              "/tmp": `rw,nosuid,nodev,size=${SANDBOX_DEFAULTS.tmpMb}m`,
+              "/home/sandbox": `rw,nosuid,nodev,size=${SANDBOX_DEFAULTS.homeMb}m,uid=10001,gid=10001`,
+              [SECRETS_DIR]: "rw,nosuid,nodev,noexec,size=1m,uid=10001,gid=10001,mode=0700",
+            },
+            Mounts: [{ Type: "volume", Source: volume, Target: "/workspace" }],
           },
-          Mounts: [{ Type: "volume", Source: volume, Target: "/workspace" }],
         },
-      });
+        undefined,
+        // The first container of a large image (the Android one is ~4 GB) unpacks it first,
+        // which on a laptop (and under emulation) takes minutes.
+        CREATE_TIMEOUT_MS,
+      );
       created.containers.push(sandbox.Id);
       await d.call("POST", `/containers/${sandbox.Id}/start`);
       const session = new SandboxSession(d, sandbox.Id, egress.Id, cleanup);

@@ -223,7 +223,7 @@ export const ANDROID_BUILD = {
     "services.gradle.org",
     "downloads.gradle.org",
   ],
-  limits: { memoryMb: 4096, pids: 2048, workspaceMb: 6144 },
+  limits: { memoryMb: 5120, pids: 2048, workspaceMb: 6144 },
   /** The image's helper: Gradle's home in the workspace, the warmed caches, a debug APK. */
   command: "aiem-flutter-build-apk",
   apkPath: "build/app/outputs/flutter-apk/app-debug.apk",

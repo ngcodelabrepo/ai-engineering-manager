@@ -18,6 +18,16 @@ fi
 if [ -d /opt/gradle-cache/wrapper/dists ] && [ ! -d "$GRADLE_USER_HOME/wrapper/dists" ]; then
   cp -R /opt/gradle-cache/wrapper/dists "$GRADLE_USER_HOME/wrapper/dists"
 fi
+# Flutter's app template asks Gradle for an 8 GB heap (-Xmx8G), more than the sandbox has: the
+# kernel then kills Gradle mid-build. Settings in Gradle's home override the project's, so the
+# build gets a heap that fits the sandbox's memory (AIEM_GRADLE_HEAP, default 2560m).
+cat > "$GRADLE_USER_HOME/gradle.properties" <<PROPS
+org.gradle.jvmargs=-Xmx${AIEM_GRADLE_HEAP:-2560m} -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8 -Djava.io.tmpdir=$WORKSPACE/.tmp
+org.gradle.daemon=false
+org.gradle.workers.max=2
+kotlin.compiler.execution.strategy=in-process
+kotlin.daemon.jvmargs=-Xmx768m
+PROPS
 export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Djava.io.tmpdir=$WORKSPACE/.tmp ${GRADLE_OPTS:-}"
 # Kotlin compiles inside Gradle's process: no separate Kotlin daemon to fit into the sandbox.
 set +e
