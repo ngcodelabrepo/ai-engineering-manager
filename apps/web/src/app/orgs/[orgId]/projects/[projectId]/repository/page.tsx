@@ -3,11 +3,17 @@ import {
   api,
   ApiError,
   handlePageError,
+  type CiWorkflowStatus,
   type GitHubOverview,
   type GitHubRepo,
   type RepositoryLink,
 } from "../../../../../../lib/api";
-import { LanguageForm, LinkRepoButton, UnlinkRepoButton } from "../../../../../github-buttons";
+import {
+  CiWorkflowForm,
+  LanguageForm,
+  LinkRepoButton,
+  UnlinkRepoButton,
+} from "../../../../../github-buttons";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +27,7 @@ export default async function RepositoryPage({
   const path = `/orgs/${orgId}/projects/${projectId}/repository`;
   let github: GitHubOverview;
   let link: RepositoryLink | null = null;
+  let ci: CiWorkflowStatus | null = null;
   const repos: { installationId: string; account: string; repos: GitHubRepo[] }[] = [];
   try {
     github = await api<GitHubOverview>(`/orgs/${orgId}/github`);
@@ -30,6 +37,11 @@ export default async function RepositoryPage({
         throw err;
       },
     );
+    if (link?.profile.language === "dart") {
+      ci = await api<CiWorkflowStatus>(
+        `/orgs/${orgId}/projects/${projectId}/repository/ci-workflow`,
+      ).catch(() => null);
+    }
     for (const i of github.installations.filter((x) => !x.suspended)) {
       repos.push({
         installationId: i.id,
@@ -81,6 +93,62 @@ export default async function RepositoryPage({
             language={link.language}
             source={link.languageSource}
           />
+        </section>
+      )}
+      {ci?.eligible && (
+        <section className="card" aria-label="CI workflow">
+          <h2>CI workflow</h2>
+          <p>
+            A GitHub Actions workflow for this Flutter app: analyze and tests, integration tests on
+            an Android emulator, and an iOS build without code signing. Once it is on the default
+            branch, the quality gates wait for its checks:{" "}
+            {ci.checks.map((c, i) => (
+              <span key={c}>
+                {i > 0 && ", "}
+                <code>{c}</code>
+              </span>
+            ))}
+            .
+          </p>
+          {ci.installed ? (
+            <p>
+              <code>{ci.path}</code> is on the default branch.
+            </p>
+          ) : ci.proposal?.state === "open" ? (
+            <p>
+              Proposed in <a href={ci.proposal.url}>pull request #{ci.proposal.number}</a>, waiting
+              for you to review and merge it.
+            </p>
+          ) : (
+            <>
+              {ci.proposal && (
+                <p className="empty">
+                  Pull request <a href={ci.proposal.url}>#{ci.proposal.number}</a> was{" "}
+                  {ci.proposal.state === "merged"
+                    ? "merged, but the file is no longer there"
+                    : ci.proposal.state}
+                  .
+                </p>
+              )}
+              {ci.otherWorkflows.length > 0 && (
+                <p>
+                  The repository has its own workflows (
+                  {ci.otherWorkflows.map((w, i) => (
+                    <span key={w}>
+                      {i > 0 && ", "}
+                      <code>{w}</code>
+                    </span>
+                  ))}
+                  ), so it is left alone unless you choose to add this one alongside them.
+                </p>
+              )}
+              <CiWorkflowForm
+                orgId={orgId}
+                projectId={projectId}
+                otherWorkflows={ci.otherWorkflows}
+              />
+            </>
+          )}
         </section>
       )}
       {!github.configured && (

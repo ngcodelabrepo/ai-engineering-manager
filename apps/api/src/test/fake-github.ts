@@ -21,6 +21,7 @@ import type {
   ReviewInput,
   RepoPermissions,
   RepoToken,
+  WorkflowArtifact,
 } from "../github/app-client.js";
 
 export const GIT_ENV = {
@@ -79,6 +80,10 @@ export class FakeGitHub implements GitHubApp {
   /** Every merge attempt, allowed or refused. */
   readonly mergeAttempts: Array<{ number: number; sha: string; method: string; result: string }> =
     [];
+  /** MD-3: GitHub Actions artifacts per commit SHA (tests set them). */
+  readonly artifacts = new Map<string, WorkflowArtifact[]>();
+  /** MD-3: simulates an installation that has not granted actions: read. */
+  actionsForbidden = false;
   /** Simulates an installation that has not granted statuses: write. */
   statusesForbidden = false;
   /** Requests that reached the git server: "METHOD path". */
@@ -179,6 +184,16 @@ export class FakeGitHub implements GitHubApp {
     message: string,
   ): Promise<string> {
     if (!branch.startsWith("ai/")) throw new Error("only ai/ branches can be written");
+    const touchesWorkflows = Object.keys(files).some((f) => f.startsWith(".github/workflows/"));
+    this.tokenRequests.push({
+      installationId: repo.installationId,
+      repositoryId: repo.repositoryId,
+      permissions: {
+        contents: "write",
+        metadata: "read",
+        ...(touchesWorkflows ? { workflows: "write" as const } : {}),
+      },
+    });
     return this.commit(repo.fullName, branch, files, message);
   }
 
@@ -217,6 +232,37 @@ export class FakeGitHub implements GitHubApp {
     };
     this.pulls.push(created);
     return { number, url: created.url };
+  }
+
+  async listDirectory(repo: RepoRef, ref: string, path: string): Promise<string[]> {
+    try {
+      return git([
+        "--git-dir",
+        this.barePath(repo.fullName),
+        "ls-tree",
+        "--name-only",
+        `${ref}:${path}`,
+      ])
+        .split("\n")
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
+  async readFile(repo: RepoRef, ref: string, path: string): Promise<string | null> {
+    try {
+      return git(["--git-dir", this.barePath(repo.fullName), "show", `${ref}:${path}`]);
+    } catch {
+      return null;
+    }
+  }
+
+  async workflowArtifacts(_repo: RepoRef, sha: string): Promise<WorkflowArtifact[]> {
+    if (this.actionsForbidden) {
+      throw new GitHubApiError(403, "GitHub 403: Resource not accessible by integration");
+    }
+    return this.artifacts.get(sha) ?? [];
   }
 
   async listRootFiles(repo: RepoRef, ref: string): Promise<string[]> {

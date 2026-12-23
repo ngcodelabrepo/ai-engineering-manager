@@ -13,6 +13,13 @@ export class BuildsController {
     return this.builds.list(orgId, runId);
   }
 
+  /** MD-3: files the repository's GitHub Actions runs uploaded for the run's commit. */
+  @Get("ticket-runs/:runId/ci-artifacts")
+  @RequirePermission("project:read")
+  ciArtifacts(@Param("orgId") orgId: string, @Param("runId") runId: string) {
+    return this.builds.ciArtifacts(orgId, runId);
+  }
+
   @Get("builds/:artifactId/download")
   @RequirePermission("project:read")
   download(@Param("orgId") orgId: string, @Param("artifactId") artifactId: string) {

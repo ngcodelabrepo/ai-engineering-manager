@@ -9,11 +9,17 @@ import {
 } from "@nestjs/common";
 import { and, asc, eq, isNull, lt } from "drizzle-orm";
 import { DB, type Db } from "../db/client.js";
+import { GitHubApiError } from "../github/app-client.js";
 import { GitHubService } from "../github/github.service.js";
 import { WEB_BASE_URL } from "../notifications/notifications.service.js";
 import { STORAGE, type Storage } from "../storage/storage.js";
 import { EXECUTION_CONFIG, type ExecutionConfig } from "./config.js";
-import { buildArtifacts, type BuildArtifactRow, type TicketRunRow } from "./execution.schema.js";
+import {
+  buildArtifacts,
+  ticketRuns,
+  type BuildArtifactRow,
+  type TicketRunRow,
+} from "./execution.schema.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -103,6 +109,31 @@ export class BuildsService implements OnModuleInit, OnModuleDestroy {
       .from(buildArtifacts)
       .where(and(eq(buildArtifacts.orgId, orgId), eq(buildArtifacts.ticketRunId, runId)))
       .orderBy(asc(buildArtifacts.createdAt));
+  }
+
+  /**
+   * MD-3: what the repository's GitHub Actions runs uploaded for the run's commit (the Flutter
+   * workflow's APK and unsigned iOS app). Linked to GitHub, where people signed in can download.
+   */
+  async ciArtifacts(orgId: string, runId: string) {
+    const [run] = await this.db
+      .select({ projectId: ticketRuns.projectId, headSha: ticketRuns.headSha })
+      .from(ticketRuns)
+      .where(and(eq(ticketRuns.orgId, orgId), eq(ticketRuns.id, runId)));
+    if (!run) throw new NotFoundException("No such run.");
+    // Nothing to look up yet: no commit, or no repository (nothing to show, not an error).
+    const repo = run.headSha ? await this.github.repoRef(orgId, run.projectId) : null;
+    if (!repo || !run.headSha) return { available: true, reason: null, artifacts: [] };
+    try {
+      const artifacts = await this.github.client.workflowArtifacts(repo, run.headSha);
+      return { available: true, reason: null, artifacts };
+    } catch (err) {
+      const reason =
+        err instanceof GitHubApiError && err.status === 403
+          ? "The GitHub App needs the Actions: Read-only permission to list CI artifacts (see docs/github-app.md)."
+          : `Could not read GitHub Actions: ${err instanceof Error ? err.message : String(err)}`;
+      return { available: false, reason, artifacts: [] };
+    }
   }
 
   /** A short-lived download link (15 minutes); expired builds are gone. */

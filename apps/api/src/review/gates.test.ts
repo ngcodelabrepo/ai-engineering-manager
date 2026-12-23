@@ -24,6 +24,42 @@ const done = (o: Partial<ReviewFacts> = {}): ReviewFacts => ({
   ...o,
 });
 
+describe("CI checks a workflow declares (MD-3)", () => {
+  const check = (name: string, conclusion: string | null, status = "completed") => ({
+    name,
+    status,
+    conclusion,
+    detailsUrl: null,
+    app: "github-actions",
+  });
+
+  it("waits for a declared check that has not reported, so it can't pass by its absence", () => {
+    const expected = ["Analyze and test", "Android integration tests"];
+    const gates = ciGates([check("Analyze and test", "success")], DEFAULT_POLICY, expected);
+    expect(gates.map((g) => [g.key, g.status])).toEqual([
+      ["ci:Analyze and test", "passed"],
+      ["ci:Android integration tests", "pending"],
+    ]);
+    expect(readiness([testsGate(0, "flutter test"), ...gates]).ready).toBe(false);
+    const all = ciGates(
+      [check("Analyze and test", "success"), check("Android integration tests", "success")],
+      DEFAULT_POLICY,
+      expected,
+    );
+    expect(all).toHaveLength(2);
+    expect(all.every((g) => g.status === "passed")).toBe(true);
+  });
+
+  it("does not wait for an ignored check", () => {
+    const gates = ciGates(
+      [],
+      { ...DEFAULT_POLICY, ignoredChecks: ["iOS build (no code signing)"] },
+      ["iOS build (no code signing)"],
+    );
+    expect(gates).toEqual([]);
+  });
+});
+
 describe("merge policy", () => {
   it("an unresolved blocker comment prevents merge", () => {
     const gates = [

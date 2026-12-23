@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   index,
+  integer,
   jsonb,
   pgSchema,
   text,
@@ -60,6 +61,10 @@ export const repositoryLinks = githubSchema.table(
     language: text("language"),
     /** "detected" when linked or first run, "manual" after an admin chose it. */
     languageSource: text("language_source"),
+    /** MD-3: the pull request proposing the platform's CI workflow (the latest one). */
+    ciWorkflowPrNumber: integer("ci_workflow_pr_number"),
+    ciWorkflowPrUrl: text("ci_workflow_pr_url"),
+    ciWorkflowProposedAt: timestamp("ci_workflow_proposed_at", { withTimezone: true }),
     linkedBy: uuid("linked_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

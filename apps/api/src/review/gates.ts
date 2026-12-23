@@ -230,8 +230,16 @@ export function buildGate(
   }
 }
 
-/** One gate per CI check on the commit (latest run of each), or one pending gate if unreadable. */
-export function ciGates(checks: CheckRun[] | { error: string }, policy: GatePolicy): Gate[] {
+/**
+ * One gate per CI check on the commit (latest run of each), or one pending gate if unreadable.
+ * MD-3: `expected` names checks a workflow on the commit declares; one that has not reported yet is
+ * pending, so a missing check never passes by its absence.
+ */
+export function ciGates(
+  checks: CheckRun[] | { error: string },
+  policy: GatePolicy,
+  expected: string[] = [],
+): Gate[] {
   const critical = policy.ciChecks === "required";
   if ("error" in checks) {
     return [
@@ -245,7 +253,7 @@ export function ciGates(checks: CheckRun[] | { error: string }, policy: GatePoli
       },
     ];
   }
-  return checks
+  const reported = checks
     .filter((c) => !policy.ignoredChecks.includes(c.name))
     .map((c) => ({
       key: `ci:${c.name}`,
@@ -256,6 +264,18 @@ export function ciGates(checks: CheckRun[] | { error: string }, policy: GatePoli
       summary: c.status === "completed" ? (c.conclusion ?? "completed") : c.status,
       detailsUrl: c.detailsUrl,
     }));
+  const names = new Set(checks.map((c) => c.name));
+  const waiting = expected
+    .filter((name) => !names.has(name) && !policy.ignoredChecks.includes(name))
+    .map((name) => ({
+      key: `ci:${name}`,
+      label: name,
+      status: "pending" as GateStatus,
+      critical,
+      source: "github_checks" as const,
+      summary: "Not reported yet (the CI workflow on this commit runs it)",
+    }));
+  return [...reported, ...waiting];
 }
 
 function checkStatus(c: CheckRun): GateStatus {

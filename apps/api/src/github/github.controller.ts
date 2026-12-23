@@ -17,6 +17,7 @@ import type { HttpRequest as Request } from "./http-types.js";
 import type { User } from "../db/schema.js";
 import { CurrentUser, RequirePermission } from "../identity/decorators.js";
 import { isLanguage, LANGUAGES, profileFor } from "../execution/languages.js";
+import { CiWorkflowService } from "./ci-workflow.service.js";
 import { GitHubService } from "./github.service.js";
 
 /** Public base URL of this API as the caller reached it, e.g. http://127.0.0.1:3001/api/v1. */
@@ -28,7 +29,10 @@ export function apiBaseUrl(req: Request): string {
 
 @Controller("orgs/:orgId")
 export class GitHubController {
-  constructor(@Inject(GitHubService) private readonly github: GitHubService) {}
+  constructor(
+    @Inject(GitHubService) private readonly github: GitHubService,
+    @Inject(CiWorkflowService) private readonly ciWorkflow: CiWorkflowService,
+  ) {}
 
   @Get("github")
   @RequirePermission("org:read")
@@ -117,6 +121,32 @@ export class GitHubController {
       throw new UnprocessableEntityException(`language must be one of ${LANGUAGES.join(", ")}`);
     }
     return this.github.setLanguage(orgId, projectId, user.id, language);
+  }
+
+  /** MD-3: whether the platform's Flutter CI workflow is proposed or installed. */
+  @Get("projects/:projectId/repository/ci-workflow")
+  @RequirePermission("project:read")
+  ciWorkflowStatus(@Param("orgId") orgId: string, @Param("projectId") projectId: string) {
+    return this.ciWorkflow.status(orgId, projectId);
+  }
+
+  /**
+   * MD-3: opens a pull request adding the workflow (admins and owners, with MFA). A repository with
+   * its own workflows is refused unless `alongsideExisting` is true; `ios: false` leaves out the
+   * macOS job.
+   */
+  @Post("projects/:projectId/repository/ci-workflow")
+  @RequirePermission("integrations:manage")
+  proposeCiWorkflow(
+    @CurrentUser() user: User,
+    @Param("orgId") orgId: string,
+    @Param("projectId") projectId: string,
+    @Body() body: Record<string, unknown> | undefined,
+  ) {
+    return this.ciWorkflow.propose(orgId, projectId, user.id, {
+      ios: body?.ios !== false,
+      alongsideExisting: body?.alongsideExisting === true,
+    });
   }
 
   @Delete("projects/:projectId/repository")
