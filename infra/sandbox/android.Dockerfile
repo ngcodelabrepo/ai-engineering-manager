@@ -27,9 +27,10 @@ RUN apt-get update \
  && "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install platform-tools >/dev/null
 # The SDK packages Flutter's app template uses (seen in its warm-up build), installed up front in
 # their own layer, retried: a dropped download then costs one retry, not the whole build.
-ARG ANDROID_PACKAGES="platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358"
+# (Each package quoted: the ";" in their names must not reach the shell bare.)
 RUN for attempt in 1 2 3; do \
-      "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install ${ANDROID_PACKAGES} >/dev/null \
+      "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install \
+        "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" >/dev/null \
         && break; \
       echo "sdkmanager failed (attempt ${attempt}), retrying"; sleep 15; \
       [ "${attempt}" = 3 ] && exit 1; \
