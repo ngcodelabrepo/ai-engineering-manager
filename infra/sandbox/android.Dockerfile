@@ -63,7 +63,8 @@ RUN mv /opt/flutter/packages/flutter_tools/gradle /opt/flutter-gradle-plugin \
  && find /opt/flutter-gradle-plugin -name '*.lock' -delete \
  && ln -s /workspace/.flutter-gradle-plugin /opt/flutter/packages/flutter_tools/gradle \
  && find "${ANDROID_HOME}" /opt/gradle-cache /opt/flutter /opt/flutter-gradle-plugin \
-      \( -type d ! -perm -0055 -o -type f ! -perm -0044 \) -exec chmod a+rX {} +
+      \( -type d ! -perm -0055 -o -type f ! -perm -0044 -o -type f -perm -0100 ! -perm -0001 \) \
+      -exec chmod a+rX {} +
 WORKDIR /workspace
 USER 10001:10001
 # Build-time check as the sandbox user, the way runs build (see the script).
