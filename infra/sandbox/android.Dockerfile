@@ -62,7 +62,7 @@ RUN chmod 0755 /usr/local/bin/aiem-flutter-build-apk \
 # every file would copy the whole SDK into a new layer).
 RUN mv /opt/flutter/packages/flutter_tools/gradle /opt/flutter-gradle-plugin \
  && find /opt/flutter-gradle-plugin -name '*.lock' -delete \
- && ln -s /workspace/.flutter-gradle-plugin /opt/flutter/packages/flutter_tools/gradle \
+ && ln -s /workspace/.aiem-flutter/gradle /opt/flutter/packages/flutter_tools/gradle \
  && find "${ANDROID_HOME}" /opt/gradle-cache /opt/flutter /opt/flutter-gradle-plugin \
       \( -type d ! -perm -0055 -o -type f ! -perm -0044 -o -type f -perm -0100 ! -perm -0001 \) \
       -exec chmod a+rX {} +
@@ -71,6 +71,6 @@ USER 10001:10001
 # Build-time check as the sandbox user, the way runs build (see the script).
 RUN cd /tmp && flutter create --platforms=android --project-name check check >/dev/null \
  && cd check && AIEM_BUILD_DIAGNOSE=1 aiem-flutter-build-apk \
- && cd / && rm -rf /tmp/check /workspace/.gradle /workspace/.tmp /workspace/.flutter-gradle-plugin \
+ && cd / && rm -rf /tmp/check /workspace/.gradle /workspace/.tmp /workspace/.aiem-flutter \
       /home/sandbox/.config /home/sandbox/.dart-tool /home/sandbox/.flutter /home/sandbox/.android \
       /home/sandbox/.pub-cache
