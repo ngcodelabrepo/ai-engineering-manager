@@ -20,20 +20,29 @@ if [ -d /opt/gradle-cache/wrapper/dists ] && [ ! -d "$GRADLE_USER_HOME/wrapper/d
 fi
 # Flutter's app template asks Gradle for an 8 GB heap (-Xmx8G), more than the sandbox has: the
 # kernel then kills Gradle mid-build. Settings in Gradle's home override the project's, so the
-# build gets a heap that fits the sandbox's memory (AIEM_GRADLE_HEAP, default 2560m).
+# build gets a heap that fits the sandbox's memory (AIEM_GRADLE_HEAP, default 1536m). The
+# Flutter tool's own compiler runs beside it during the build and needs room too.
 cat > "$GRADLE_USER_HOME/gradle.properties" <<PROPS
-org.gradle.jvmargs=-Xmx${AIEM_GRADLE_HEAP:-2560m} -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8 -Djava.io.tmpdir=$WORKSPACE/.tmp
+org.gradle.jvmargs=-Xmx${AIEM_GRADLE_HEAP:-1536m} -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=192m -XX:+UseSerialGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8 -Djava.io.tmpdir=$WORKSPACE/.tmp
 org.gradle.daemon=false
-org.gradle.workers.max=2
+org.gradle.workers.max=1
+# File watching needs inotify events the sandbox doesn't deliver reliably; not needed here.
+org.gradle.vfs.watch=false
 kotlin.compiler.execution.strategy=in-process
-kotlin.daemon.jvmargs=-Xmx768m
+kotlin.daemon.jvmargs=-Xmx512m
 PROPS
-export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Djava.io.tmpdir=$WORKSPACE/.tmp ${GRADLE_OPTS:-}"
+export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=1 -Djava.io.tmpdir=$WORKSPACE/.tmp ${GRADLE_OPTS:-}"
 # Kotlin compiles inside Gradle's process: no separate Kotlin daemon to fit into the sandbox.
 set +e
 env "ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process" \
   flutter build apk --debug "$@"
 status=$?
+# A process killed for lack of memory leaves no message; the sandbox's memory counters say so.
+if [ "$status" -ne 0 ] && [ -r /sys/fs/cgroup/memory.events ]; then
+  echo "--- aiem: sandbox memory (oom_kill > 0 means the build ran out of memory) ---"
+  cat /sys/fs/cgroup/memory.events
+  [ -r /sys/fs/cgroup/memory.peak ] && echo "peak bytes: $(cat /sys/fs/cgroup/memory.peak)"
+fi
 # Flutter shows only Gradle's last words. With AIEM_BUILD_DIAGNOSE=1 a failed build is run again
 # by Gradle directly, with its stack trace, so the real cause is in the log.
 if [ "$status" -ne 0 ] && [ "${AIEM_BUILD_DIAGNOSE:-}" = "1" ] && [ -x android/gradlew ]; then

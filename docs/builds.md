@@ -24,15 +24,15 @@ Android Gradle plugin's dependencies. Nothing is installed into the SDK while a 
   helpers it unpacks), seeded with the warmed Gradle distribution;
 - the warmed dependencies as Gradle's read-only cache (`GRADLE_RO_DEP_CACHE`), so most builds
   download nothing;
-- no Gradle daemon, at most two workers, and Kotlin compiling inside Gradle's process;
-- a Gradle heap that fits the sandbox (`AIEM_GRADLE_HEAP`, default 2560m), set in Gradle's home so it
+- no Gradle daemon, one worker, no file watching, and Kotlin compiling inside Gradle's process;
+- a Gradle heap that fits the sandbox (`AIEM_GRADLE_HEAP`, default 1536m; the Flutter tool's compiler runs beside it), set in Gradle's home so it
   overrides the template's `-Xmx8G`, which made the kernel kill Gradle in a 4 GB sandbox.
 - a writable copy of Flutter's own Gradle plugin. It is an included build inside the SDK, and
   Gradle writes its `.gradle` and `build` folders next to it; the image moves the warmed plugin to
   `/opt/flutter-gradle-plugin` and links the SDK's folder to `/workspace/.aiem-flutter/gradle` (the folder must be named `gradle`: Gradle names the included build after it),
   which the helper fills for each run.
 
-A build gets more room than a test run: 5 GB of memory, 2048 processes and a 6 GB workspace.
+A build gets more room than a test run: 6 GB of memory, 4096 processes and a 6 GB workspace.
 Anything it still downloads goes through the egress proxy, to the Dart hosts plus `dl.google.com`,
 `maven.google.com`, Maven Central (`repo.maven.apache.org`, `repo1.maven.org`), the Gradle plugin
 portal (`plugins.gradle.org`, `plugins-artifacts.gradle.org`) and Gradle's distribution hosts
