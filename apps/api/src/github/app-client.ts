@@ -18,7 +18,16 @@ export interface GitHubRepository {
 }
 export type RepoPermissions = Partial<
   Record<
-    "contents" | "pull_requests" | "issues" | "checks" | "statuses" | "metadata",
+    | "contents"
+    | "pull_requests"
+    | "issues"
+    | "checks"
+    | "statuses"
+    | "metadata"
+    /** MD-3: writing files under .github/workflows (GitHub requires it on top of contents). */
+    | "workflows"
+    /** MD-3: reading GitHub Actions runs and their artifacts. */
+    | "actions",
     "read" | "write"
   >
 >;
@@ -49,6 +58,16 @@ export interface CheckRun {
   conclusion: string | null;
   detailsUrl: string | null;
   app: string | null;
+}
+/** MD-3: a file a GitHub Actions run uploaded. */
+export interface WorkflowArtifact {
+  name: string;
+  sizeBytes: number;
+  expired: boolean;
+  expiresAt: string | null;
+  /** The workflow run's page, where people signed in to GitHub can download it. */
+  runUrl: string;
+  workflowName: string;
 }
 export interface ReviewInput {
   commitId: string;
@@ -152,6 +171,12 @@ export interface GitHubApp {
   listInstallationRepositories(installationId: number): Promise<GitHubRepository[]>;
   /** MC-1: names of the files and folders at the root of a branch (contents: read). */
   listRootFiles(repo: RepoRef, ref: string): Promise<string[]>;
+  /** MD-3: names in a folder at a ref; empty when the folder does not exist (contents: read). */
+  listDirectory(repo: RepoRef, ref: string, path: string): Promise<string[]>;
+  /** MD-3: a text file at a ref, or null when there is none (contents: read). */
+  readFile(repo: RepoRef, ref: string, path: string): Promise<string | null>;
+  /** MD-3: what the GitHub Actions runs of a commit uploaded (actions: read). */
+  workflowArtifacts(repo: RepoRef, sha: string): Promise<WorkflowArtifact[]>;
   repoToken(
     installationId: number,
     repositoryId: number,
@@ -218,6 +243,15 @@ export class UnconfiguredGitHubApp implements GitHubApp {
     return Promise.reject(new GitHubNotConfigured());
   }
   listRootFiles(): Promise<string[]> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  listDirectory(): Promise<string[]> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  readFile(): Promise<string | null> {
+    return Promise.reject(new GitHubNotConfigured());
+  }
+  workflowArtifacts(): Promise<WorkflowArtifact[]> {
     return Promise.reject(new GitHubNotConfigured());
   }
   repoToken(): Promise<RepoToken> {
@@ -534,9 +568,11 @@ export class GitHubAppClient implements GitHubApp {
     message: string,
   ): Promise<string> {
     if (!branch.startsWith("ai/")) throw new Error("only ai/ branches can be written");
+    const touchesWorkflows = Object.keys(files).some((f) => f.startsWith(".github/workflows/"));
     const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
       contents: "write",
       metadata: "read",
+      ...(touchesWorkflows ? { workflows: "write" as const } : {}),
     });
     const r = `/repos/${repo.fullName}/git`;
     const ref = await this.request<{ object: { sha: string } }>(
@@ -641,6 +677,77 @@ export class GitHubAppClient implements GitHubApp {
     return Array.isArray(rows) ? rows.map((r) => r.name) : [];
   }
 
+  async listDirectory(repo: RepoRef, ref: string, path: string): Promise<string[]> {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      contents: "read",
+      metadata: "read",
+    });
+    try {
+      const rows = await this.request<{ name: string }[]>(
+        `/repos/${repo.fullName}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`,
+        { token },
+      );
+      return Array.isArray(rows) ? rows.map((r) => r.name) : [];
+    } catch (err) {
+      if (err instanceof GitHubApiError && err.status === 404) return [];
+      throw err;
+    }
+  }
+
+  async readFile(repo: RepoRef, ref: string, path: string): Promise<string | null> {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      contents: "read",
+      metadata: "read",
+    });
+    try {
+      const file = await this.request<{ type?: string; encoding?: string; content?: string }>(
+        `/repos/${repo.fullName}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`,
+        { token },
+      );
+      if (file.type !== "file" || file.encoding !== "base64" || file.content === undefined) {
+        return null;
+      }
+      return Buffer.from(file.content, "base64").toString("utf8");
+    } catch (err) {
+      if (err instanceof GitHubApiError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
+  async workflowArtifacts(repo: RepoRef, sha: string): Promise<WorkflowArtifact[]> {
+    const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
+      actions: "read",
+      metadata: "read",
+    });
+    const runs = await this.request<{
+      workflow_runs: { id: number; name: string | null; html_url: string }[];
+    }>(`/repos/${repo.fullName}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=20`, {
+      token,
+    });
+    const out: WorkflowArtifact[] = [];
+    for (const run of runs.workflow_runs) {
+      const res = await this.request<{
+        artifacts: {
+          name: string;
+          size_in_bytes: number;
+          expired: boolean;
+          expires_at: string | null;
+        }[];
+      }>(`/repos/${repo.fullName}/actions/runs/${run.id}/artifacts?per_page=100`, { token });
+      for (const a of res.artifacts) {
+        out.push({
+          name: a.name,
+          sizeBytes: a.size_in_bytes,
+          expired: a.expired,
+          expiresAt: a.expires_at,
+          runUrl: run.html_url,
+          workflowName: run.name ?? "",
+        });
+      }
+    }
+    return out;
+  }
+
   async repoToken(installationId: number, repositoryId: number, permissions: RepoPermissions) {
     const t = await this.request<{ token: string; expires_at: string }>(
       `/app/installations/${installationId}/access_tokens`,
@@ -648,4 +755,9 @@ export class GitHubAppClient implements GitHubApp {
     );
     return { token: t.token, expiresAt: new Date(t.expires_at) };
   }
+}
+
+/** A repository path for the contents API: each segment encoded, slashes kept. */
+function encodePath(path: string) {
+  return path.split("/").map(encodeURIComponent).join("/");
 }

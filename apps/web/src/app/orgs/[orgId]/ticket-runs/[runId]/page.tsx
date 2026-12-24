@@ -5,6 +5,7 @@ import {
   type Me,
   type MergeReadiness,
   type BuildArtifact,
+  type CiArtifacts,
   type MergeRequest,
   type Review,
   type TicketRun,
@@ -39,6 +40,7 @@ export default async function TicketRunPage({
   let run: TicketRun, me: Me, reviews: Review[], merge: MergeReadiness | null;
   let requests: MergeRequest[];
   let builds: BuildArtifact[];
+  let ciArtifacts: CiArtifacts | null;
   try {
     [run, me, { reviews }] = await Promise.all([
       api<TicketRun>(`/orgs/${orgId}/ticket-runs/${runId}`),
@@ -47,6 +49,9 @@ export default async function TicketRunPage({
     ]);
     requests = await api<MergeRequest[]>(`/orgs/${orgId}/ticket-runs/${runId}/merge-requests`);
     builds = await api<BuildArtifact[]>(`/orgs/${orgId}/ticket-runs/${runId}/builds`);
+    ciArtifacts = await api<CiArtifacts>(`/orgs/${orgId}/ticket-runs/${runId}/ci-artifacts`).catch(
+      () => null,
+    );
     merge =
       run.status === "pr_opened"
         ? await api<MergeReadiness>(`/orgs/${orgId}/ticket-runs/${runId}/merge-readiness`)
@@ -401,6 +406,30 @@ export default async function TicketRunPage({
           )}
           {run.buildStatus === "failed" && run.buildOutput && (
             <pre className="adr">{run.buildOutput}</pre>
+          )}
+        </section>
+      )}
+      {ciArtifacts && (ciArtifacts.artifacts.length > 0 || !ciArtifacts.available) && (
+        <section className="card" aria-label="CI artifacts">
+          <h2>CI artifacts</h2>
+          {!ciArtifacts.available ? (
+            <p className="empty">{ciArtifacts.reason}</p>
+          ) : (
+            <ul className="list">
+              {ciArtifacts.artifacts.map((a) => (
+                <li key={`${a.runUrl}/${a.name}`}>
+                  <strong>{a.name}</strong> · {(a.sizeBytes / (1024 * 1024)).toFixed(1)} MB ·{" "}
+                  {a.expired ? (
+                    <span className="empty">expired</span>
+                  ) : (
+                    <>
+                      <a href={a.runUrl}>Download on GitHub</a>
+                      {a.workflowName && <> ({a.workflowName})</>}
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       )}

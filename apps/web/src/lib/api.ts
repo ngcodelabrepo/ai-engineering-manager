@@ -648,3 +648,33 @@ export interface BuildArtifact {
   deletedAt: string | null;
   createdAt: string;
 }
+
+/** MD-3: the platform's Flutter CI workflow for a project's repository. */
+export interface CiWorkflowStatus {
+  eligible: boolean;
+  reason: string | null;
+  path: string;
+  installed: boolean;
+  otherWorkflows: string[];
+  checks: string[];
+  proposal: {
+    number: number;
+    url: string;
+    proposedAt: string | null;
+    state: "open" | "merged" | "closed" | "unknown";
+  } | null;
+}
+
+/** MD-3: files the repository's GitHub Actions runs uploaded for a run's commit. */
+export interface CiArtifacts {
+  available: boolean;
+  reason: string | null;
+  artifacts: {
+    name: string;
+    sizeBytes: number;
+    expired: boolean;
+    expiresAt: string | null;
+    runUrl: string;
+    workflowName: string;
+  }[];
+}

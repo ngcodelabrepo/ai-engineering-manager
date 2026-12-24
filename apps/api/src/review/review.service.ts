@@ -17,6 +17,7 @@ import { decisions } from "../architecture/architecture.schema.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DB, type Db } from "../db/client.js";
 import { ticketRuns, type TicketRunRow } from "../execution/execution.schema.js";
+import { CiWorkflowService } from "../github/ci-workflow.service.js";
 import { GitHubService } from "../github/github.service.js";
 import { allocationDecisions } from "../models/models.schema.js";
 import { tickets } from "../planning/planning.schema.js";
@@ -91,6 +92,7 @@ export class ReviewService implements OnModuleInit {
     @Inject(GitHubService) private readonly github: GitHubService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(RiskService) private readonly risk: RiskService,
+    @Inject(CiWorkflowService) private readonly ciWorkflow: CiWorkflowService,
   ) {}
 
   onModuleInit() {
@@ -412,7 +414,14 @@ export class ReviewService implements OnModuleInit {
     const repo = await this.github.repoRef(run.orgId, run.projectId);
     if (repo && run.headSha) {
       try {
-        gates.push(...ciGates(await this.github.client.checkRuns(repo, run.headSha), policy));
+        const checks = await this.github.client.checkRuns(repo, run.headSha);
+        const expected = await this.ciWorkflow.expectedChecks(
+          run.orgId,
+          run.projectId,
+          repo,
+          run.headSha,
+        );
+        gates.push(...ciGates(checks, policy, expected));
       } catch (err) {
         gates.push(...ciGates({ error: err instanceof Error ? err.message : String(err) }, policy));
       }

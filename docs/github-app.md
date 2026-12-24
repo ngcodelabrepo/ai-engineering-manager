@@ -8,7 +8,7 @@ update branches under `ai/`. Only the platform merges (MA-13).
 
 | Layer              | What it limits                                                                                                                                                                            |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App permissions    | Contents, pull requests and issues read/write; checks and statuses read. No administration.                                                                                               |
+| App permissions    | Contents, pull requests and issues read/write; checks read; statuses write; workflows write and actions read (MD-3). No administration.                                                   |
 | Installation       | Only the repositories the owner selects when installing.                                                                                                                                  |
 | Installation token | Minted per request for **one** repository, with only `contents` (+ `metadata`). Cached ≤ 55 min.                                                                                          |
 | Git proxy token    | Platform-signed, 1 hour, one project, `read` or `push`, and a push prefix inside `refs/heads/ai/` (per ticket later, e.g. `refs/heads/ai/t-7/`).                                          |
@@ -27,6 +27,7 @@ GitHub cannot restrict an App token to a branch, which is why the proxy exists.
    - **Webhook:** off for local use (GitHub cannot reach localhost). See _Webhooks_ below.
    - **Repository permissions:** Contents _Read and write_, Pull requests _Read and write_,
      Issues _Read and write_, Checks _Read-only_, Commit statuses _Read and write_,
+     Workflows _Read and write_ and Actions _Read-only_ (both MD-3, Flutter CI),
      Metadata _Read-only_. Everything else _No access_.
    - **Where can this GitHub App be installed?** Only on this account.
 3. Note the **App ID** and the **slug** (the name in the App's URL).
@@ -79,6 +80,13 @@ MA-11 publishes the quality gates as the commit status `aiem/quality-gates`, whi
 **GitHub App → Permissions & events → Commit statuses → Read and write → Save**, then accept
 the new permission on the installation (**Settings → GitHub Apps → Configure → Review request**).
 Until then the platform still enforces the gates itself; only the GitHub status is missing.
+
+MD-3 ([ci-workflow.md](ci-workflow.md)) needs two more for Flutter repositories:
+**Workflows: Read and write**, to propose `.github/workflows/aiem-flutter.yml` on an `ai/` branch
+(GitHub requires it for any file there), and **Actions: Read-only**, to list a run's CI artifacts.
+Add them the same way, then accept them on the installation. The installation tokens still
+ask for `workflows` only when writing a workflow file, and for `actions` only when listing
+artifacts.
 
 For customer repositories, add `aiem/quality-gates` as a required status check on the default
 branch, so nobody (person or bot) can merge past a failed gate on GitHub either.

@@ -84,3 +84,29 @@ export async function setRepositoryLanguage(
   revalidatePath(`/orgs/${orgId}/projects/${projectId}`);
   return { saved: true };
 }
+
+/** MD-3: opens the pull request adding the Flutter CI workflow (admins, with MFA). */
+export async function proposeCiWorkflow(
+  orgId: string,
+  projectId: string,
+  _prev: GitHubActionState,
+  form: FormData,
+): Promise<GitHubActionState & { url?: string }> {
+  const path = `/orgs/${orgId}/projects/${projectId}/repository`;
+  let url: string;
+  try {
+    url = (
+      await api<{ url: string }>(`${path}/ci-workflow`, {
+        method: "POST",
+        body: {
+          ios: form.get("ios") === "on",
+          alongsideExisting: form.get("alongsideExisting") === "on",
+        },
+      })
+    ).url;
+  } catch (err) {
+    return fail(err, path);
+  }
+  revalidatePath(path);
+  return { saved: true, url };
+}
