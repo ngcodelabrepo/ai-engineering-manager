@@ -28,6 +28,7 @@ export default async function RepositoryPage({
   let github: GitHubOverview;
   let link: RepositoryLink | null = null;
   let ci: CiWorkflowStatus | null = null;
+  let ciError: string | null = null;
   const repos: { installationId: string; account: string; repos: GitHubRepo[] }[] = [];
   try {
     github = await api<GitHubOverview>(`/orgs/${orgId}/github`);
@@ -38,9 +39,14 @@ export default async function RepositoryPage({
       },
     );
     if (link?.profile.language === "dart") {
-      ci = await api<CiWorkflowStatus>(
-        `/orgs/${orgId}/projects/${projectId}/repository/ci-workflow`,
-      ).catch(() => null);
+      try {
+        ci = await api<CiWorkflowStatus>(
+          `/orgs/${orgId}/projects/${projectId}/repository/ci-workflow`,
+        );
+      } catch (err) {
+        // Shown in place of the card, so a failing API call is not silent.
+        ciError = err instanceof Error ? err.message : String(err);
+      }
     }
     for (const i of github.installations.filter((x) => !x.suspended)) {
       repos.push({
@@ -93,6 +99,12 @@ export default async function RepositoryPage({
             language={link.language}
             source={link.languageSource}
           />
+        </section>
+      )}
+      {ciError && (
+        <section className="card" aria-label="CI workflow">
+          <h2>CI workflow</h2>
+          <p className="empty">Could not read the CI workflow status: {ciError}</p>
         </section>
       )}
       {ci?.eligible && (
