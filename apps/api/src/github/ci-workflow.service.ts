@@ -162,7 +162,7 @@ export class CiWorkflowService {
         throw new ConflictException({
           code: "pull_request_failed",
           message: `GitHub would not open the pull request: ${err.message}. ${
-            err.status === 403 || err.status === 422
+            err.status === 403
               ? "Check that the GitHub App has Pull requests: Read and write, accepted on the installation."
               : ""
           }`.trim(),
