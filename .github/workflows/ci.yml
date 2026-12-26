@@ -143,6 +143,10 @@ jobs:
         env:
           AIEM_REQUIRE_DOCKER: "1"
           AIEM_REQUIRE_ANDROID_IMAGE: "1"
+      # The platform checks for the Dart image before a Flutter run; on this amd64 runner the
+      # Android image's base (aiem/sandbox-dart:2-amd64) is that image.
+      - name: Name the Dart image
+        run: docker tag aiem/sandbox-dart:2-amd64 aiem/sandbox-dart:2
       - name: Sample Flutter app, scripted, builds its APK (MD-6)
         run: >-
           pnpm --filter @aiem/api exec vitest run src/eval/eval.sandbox.docker.test.ts
