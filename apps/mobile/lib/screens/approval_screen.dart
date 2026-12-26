@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../state/providers.dart';
+import 'builds_section.dart';
 import 'common.dart';
 import 'trace_section.dart';
 
@@ -159,6 +160,10 @@ class _ApprovalScreenState extends ConsumerState<ApprovalScreen> {
             error: (e, _) => Text('Could not load the gates: $e'),
             data: (r) => GatesSection(readiness: r),
           ),
+        ),
+        Section(
+          title: 'Builds',
+          child: BuildsSection(orgId: m.orgId, runId: m.ticketRunId),
         ),
         Section(
           title: 'Independent review',

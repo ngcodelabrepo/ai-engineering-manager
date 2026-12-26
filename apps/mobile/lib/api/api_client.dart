@@ -76,6 +76,29 @@ class ApiClient {
             as Map<String, dynamic>,
       );
 
+  /// MD-5: a run's APKs and its CI artifacts. CI is best effort: a problem there is reported, not thrown.
+  Future<RunBuilds> builds(String orgId, String runId) async {
+    final builds = await _get('/orgs/$orgId/ticket-runs/$runId/builds') as List<dynamic>;
+    List<CiArtifact> ci = const [];
+    String? problem;
+    try {
+      final r = await _get('/orgs/$orgId/ticket-runs/$runId/ci-artifacts') as Map<String, dynamic>;
+      ci = [for (final a in r['artifacts'] as List<dynamic>? ?? const []) CiArtifact.fromJson(a as Map<String, dynamic>)];
+      if (r['available'] == false) problem = r['reason'] as String?;
+    } on ApiException catch (e) {
+      problem = e.message;
+    }
+    return RunBuilds(
+      builds: [for (final b in builds) Build.fromJson(b as Map<String, dynamic>)],
+      ci: ci,
+      ciProblem: problem,
+    );
+  }
+
+  /// MD-5: a fresh download link for a build (15 minutes; the server checks access).
+  Future<String> buildDownloadUrl(String orgId, String buildId) async =>
+      ((await _get('/orgs/$orgId/builds/$buildId/download')) as Map<String, dynamic>)['url'] as String;
+
   Future<Inbox> inbox() async => Inbox.fromJson(await _get('/me/notifications') as Map<String, dynamic>);
 
   Future<void> markRead(String id) async {

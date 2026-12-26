@@ -674,6 +674,8 @@ export interface CiArtifacts {
     sizeBytes: number;
     expired: boolean;
     expiresAt: string | null;
+    /** MD-5: GitHub's "sha256:…" checksum of the zip, when it gives one. */
+    digest: string | null;
     runUrl: string;
     workflowName: string;
   }[];
