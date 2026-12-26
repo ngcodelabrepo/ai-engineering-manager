@@ -47,10 +47,14 @@ describe("GitHub API errors", () => {
 
   it("retries opening a pull request GitHub refused with 422, then gives its reason", async () => {
     let calls = 0;
+    let asked: unknown;
     server.removeAllListeners("request");
     server.on("request", (req, res) => {
       res.setHeader("content-type", "application/json");
       if (req.url?.includes("/access_tokens")) {
+        let raw = "";
+        req.on("data", (c: Buffer) => (raw += c.toString()));
+        req.on("end", () => (asked = (JSON.parse(raw) as { permissions: unknown }).permissions));
         res.writeHead(201).end(JSON.stringify({ token: "t", expires_at: "2099-01-01T00:00:00Z" }));
         return;
       }
@@ -75,6 +79,8 @@ describe("GitHub API errors", () => {
     });
     expect(pr).toEqual({ number: 7, url: "https://github.com/a/b/pull/7" });
     expect(calls).toBe(3);
+    // GitHub must be able to read both branches ("not all refs are readable" otherwise).
+    expect(asked).toEqual({ pull_requests: "write", contents: "read", metadata: "read" });
   }, 15_000);
 
   it("is unchanged when GitHub gives no details", async () => {
