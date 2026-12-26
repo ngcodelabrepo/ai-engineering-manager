@@ -37,6 +37,7 @@ describe("Flutter CI workflow proposals", () => {
         files: { "pubspec.yaml": "name: app\n", ".github/workflows/ci.yml": OWN_CI },
       },
       { id: 9003, name: "web", files: { "package.json": "{}" } },
+      { id: 9004, name: "refused", files: { "pubspec.yaml": "name: app\n" } },
     ]);
     await gh.start();
     app = await startTestApp({ githubApp: gh });
@@ -137,6 +138,21 @@ describe("Flutter CI workflow proposals", () => {
       "ci.yml",
     ]);
     expect(gh.pulls.at(-1)!.body).toContain("Your existing workflows (`ci.yml`) are not changed");
+  });
+
+  it("explains a refused pull request and removes the branch it made", async () => {
+    const p = await project("Refused", 9004);
+    gh.failPullRequests = "Resource not accessible by integration";
+    const res = await app.call("POST", base(p), { token: t.mfa, body: {} });
+    gh.failPullRequests = null;
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("pull_request_failed");
+    expect(res.body.message).toContain("Resource not accessible by integration");
+    const ref = { installationId: 101, repositoryId: 9004, fullName: "acme/refused" };
+    expect(await gh.listDirectory(ref, "main", ".github/workflows")).toEqual([]);
+    expect(gh.branches("acme/refused")).toEqual(["main"]);
+    // A retry works once GitHub accepts.
+    expect((await app.call("POST", base(p), { token: t.mfa, body: {} })).status).toBe(201);
   });
 
   it("is only for Flutter repositories", async () => {

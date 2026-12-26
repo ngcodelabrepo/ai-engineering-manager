@@ -139,18 +139,38 @@ export class CiWorkflowService {
       }
       throw err;
     }
-    const pr = await this.github.openPullRequest(
-      orgId,
-      projectId,
-      {
-        title:
-          "Add Flutter CI: analyze, tests, Android emulator tests" +
-          (opts.ios ? ", iOS build" : ""),
-        head: branch,
-        body: prBody(checks, opts, status.otherWorkflows),
-      },
-      { type: "user", id: userId },
-    );
+    let pr: Awaited<ReturnType<GitHubService["openPullRequest"]>>;
+    try {
+      pr = await this.github.openPullRequest(
+        orgId,
+        projectId,
+        {
+          title:
+            "Add Flutter CI: analyze, tests, Android emulator tests" +
+            (opts.ios ? ", iOS build" : ""),
+          head: branch,
+          body: prBody(checks, opts, status.otherWorkflows),
+        },
+        { type: "user", id: userId },
+      );
+    } catch (err) {
+      // Don't leave a branch with nobody's pull request behind; a retry makes a new one.
+      await this.github.client
+        .deleteBranch(repo.installationId, repo.repositoryId, repo.fullName, branch)
+        .catch(() => undefined);
+      if (err instanceof GitHubApiError) {
+        throw new ConflictException({
+          code: "pull_request_failed",
+          message: `GitHub would not open the pull request: ${err.message}. ${
+            err.status === 403 || err.status === 422
+              ? "Check that the GitHub App has Pull requests: Read and write, accepted on the installation."
+              : ""
+          }`.trim(),
+          detail: err.message,
+        });
+      }
+      throw err;
+    }
     await this.db.transaction(async (tx) => {
       await tx
         .update(repositoryLinks)

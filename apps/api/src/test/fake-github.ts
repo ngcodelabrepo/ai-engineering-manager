@@ -80,6 +80,8 @@ export class FakeGitHub implements GitHubApp {
   /** Every merge attempt, allowed or refused. */
   readonly mergeAttempts: Array<{ number: number; sha: string; method: string; result: string }> =
     [];
+  /** Simulates GitHub refusing to open pull requests (the message it gives). */
+  failPullRequests: string | null = null;
   /** MD-3: GitHub Actions artifacts per commit SHA (tests set them). */
   readonly artifacts = new Map<string, WorkflowArtifact[]>();
   /** MD-3: simulates an installation that has not granted actions: read. */
@@ -161,6 +163,19 @@ export class FakeGitHub implements GitHubApp {
     }
   }
 
+  /** Branch names in the "GitHub" repository. */
+  branches(fullName: string): string[] {
+    return git([
+      "--git-dir",
+      this.barePath(fullName),
+      "for-each-ref",
+      "--format=%(refname:short)",
+      "refs/heads",
+    ])
+      .split("\n")
+      .filter(Boolean);
+  }
+
   async getInstallation(id: number): Promise<GitHubInstallation> {
     const i = this.installations.get(id);
     if (!i) throw new Error("GitHub 404: Not Found");
@@ -220,6 +235,9 @@ export class FakeGitHub implements GitHubApp {
     pr: PullRequestInput,
   ): Promise<PullRequest> {
     if (!pr.head.startsWith("ai/")) throw new Error("pull requests come only from ai/ branches");
+    if (this.failPullRequests) {
+      throw new GitHubApiError(422, `GitHub 422: ${this.failPullRequests}`);
+    }
     const headSha = this.ref(fullName, `refs/heads/${pr.head}`);
     if (!headSha) throw new Error(`GitHub 422: head ${pr.head} does not exist`);
     const number = this.pulls.length + 1;
