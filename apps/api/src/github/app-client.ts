@@ -382,8 +382,11 @@ export class GitHubAppClient implements GitHubApp {
     pr: PullRequestInput,
   ): Promise<PullRequest> {
     if (!pr.head.startsWith("ai/")) throw new Error("pull requests come only from ai/ branches");
+    // GitHub reads both branches to open a pull request; without contents: read it refuses
+    // with "422 Validation Failed (not all refs are readable)".
     const { token } = await this.repoToken(installationId, repositoryId, {
       pull_requests: "write",
+      contents: "read",
       metadata: "read",
     });
     const open = () =>
@@ -460,8 +463,10 @@ export class GitHubAppClient implements GitHubApp {
   }
 
   async createReview(repo: RepoRef, number: number, review: ReviewInput) {
+    // A review is pinned to a commit of the pull request, which GitHub must be able to read.
     const { token } = await this.repoToken(repo.installationId, repo.repositoryId, {
       pull_requests: "write",
+      contents: "read",
       metadata: "read",
     });
     const res = await this.request<{ id: number }>(
