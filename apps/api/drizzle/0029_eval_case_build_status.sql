@@ -1,0 +1,1 @@
+ALTER TABLE "eval"."cases" ADD COLUMN "build_status" text;

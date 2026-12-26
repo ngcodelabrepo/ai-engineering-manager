@@ -452,6 +452,8 @@ export interface EvalCase {
   model: string | null;
   score: number | null;
   fixCycles: number;
+  /** MD-6: the run's Android build (passed, failed, skipped), for suites that score builds. */
+  buildStatus: string | null;
   expectDefect: boolean | null;
   flagged: boolean | null;
   located: boolean | null;

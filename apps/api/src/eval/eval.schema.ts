@@ -99,6 +99,8 @@ export const evalCases = evalSchema.table(
     costUsd: real("cost_usd").notNull().default(0),
     durationMs: integer("duration_ms"),
     detail: text("detail"),
+    /** MD-6: the ticket run's Android build (passed, failed, skipped), for Flutter app suites. */
+    buildStatus: text("build_status"),
     /** Review suites: the change has a planted defect (null for implementation suites). */
     expectDefect: boolean("expect_defect"),
     /** Review suites: the reviewer left at least one blocking comment. */

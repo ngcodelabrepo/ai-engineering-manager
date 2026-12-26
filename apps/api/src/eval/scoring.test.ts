@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildShortfall,
   compare,
   integrationTestShortfall,
   reviewRates,
@@ -93,5 +94,18 @@ describe("cases that need an integration test (MD-4)", () => {
     expect(
       integrationTestShortfall(true, [{ key: "qa:integration", status: "passed" }]),
     ).toBeNull();
+  });
+});
+
+describe("suites that score builds (MD-6)", () => {
+  it("pass a case only when the APK was built", () => {
+    expect(buildShortfall(undefined, null)).toBeNull();
+    expect(buildShortfall(false, "failed")).toBeNull();
+    expect(buildShortfall(true, "passed")).toBeNull();
+    expect(buildShortfall(true, "failed")).toBe("The APK did not build.");
+    expect(buildShortfall(true, "skipped")).toBe(
+      "The APK was not built (the build step was skipped).",
+    );
+    expect(buildShortfall(true, null)).toBe("The APK was not built.");
   });
 });

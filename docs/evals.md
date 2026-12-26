@@ -10,12 +10,13 @@ model calls.
 
 ## Suites
 
-| Suite            | Role                 | Repository                                              | Tickets                                       |
-| ---------------- | -------------------- | ------------------------------------------------------- | --------------------------------------------- |
-| `sample-todo`    | `backend_developer`  | `examples/sample-repo` (Node.js, `node:test`)           | 5                                             |
-| `sample-review`  | `code_reviewer`      | `examples/sample-repo`                                  | 7 known changes (MB-3)                        |
-| `sample-flutter` | `flutter_developer`  | `examples/sample-flutter` (Flutter app, `flutter_test`) | 4 (MC-6; T-4 needs an integration test, MD-4) |
-| `sample-python`  | `software_developer` | `examples/sample-python` (Python package, pytest, ruff) | 3 (MC-6)                                      |
+| Suite                | Role                 | Repository                                                             | Tickets                                       |
+| -------------------- | -------------------- | ---------------------------------------------------------------------- | --------------------------------------------- |
+| `sample-todo`        | `backend_developer`  | `examples/sample-repo` (Node.js, `node:test`)                          | 5                                             |
+| `sample-review`      | `code_reviewer`      | `examples/sample-repo`                                                 | 7 known changes (MB-3)                        |
+| `sample-flutter`     | `flutter_developer`  | `examples/sample-flutter` (Flutter app, `flutter_test`)                | 4 (MC-6; T-4 needs an integration test, MD-4) |
+| `sample-flutter-app` | `flutter_developer`  | `examples/sample-flutter-app` (Flutter app with `android/` and `ios/`) | 3 (MD-6; each must also build its APK)        |
+| `sample-python`      | `software_developer` | `examples/sample-python` (Python package, pytest, ruff)                | 3 (MC-6)                                      |
 
 The language suites (MC-6) run in their language's sandbox image with its package hosts, and are
 scored per role and model like every other suite, with the same regression alert. Each needs its
@@ -135,3 +136,14 @@ passes on the Android emulator in CI: the `qa:integration` gate. Its repository 
 platform's CI workflow on the default branch. See `examples/sample-flutter/README.md`. Without
 them QA writes no integration test, and T-4 is recorded with "The case needs an integration test,
 and QA wrote none."
+
+### Suites that score builds (MD-6)
+
+`sample-flutter-app` is a whole Flutter app (`android/`, `ios/`, unit, widget and integration
+tests). Each case must pass its gates **and** have its Android debug APK built by the platform after
+the tests (the build step, [builds.md](builds.md)). A case whose APK did not build is recorded as
+partial, with "The APK did not build." The case's build result is stored with it (`buildStatus`).
+
+CI runs this suite **scripted** (no model calls, free) on real Docker in the Android image job.
+Every case runs the app's tests in the sandbox and builds its APK, so a change that breaks building
+Flutter apps fails CI.

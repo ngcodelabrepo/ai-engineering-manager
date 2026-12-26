@@ -37,6 +37,7 @@ import {
 } from "./eval.schema.js";
 import { EVAL_EXECUTOR, type EvalCaseExecutor } from "./executor.js";
 import {
+  buildShortfall,
   compare,
   integrationTestShortfall,
   reviewRates,
@@ -142,6 +143,7 @@ export class EvalService implements OnModuleInit {
           kind: s.kind,
           role: s.role,
           repository: s.repository,
+          scoresBuilds: s.scoresBuilds ?? false,
           cases: s.cases.map((c) => ({ key: c.key, title: c.title })),
           projectId,
           repositoryLinked: link ? link.fullName : null,
@@ -407,15 +409,19 @@ export class EvalService implements OnModuleInit {
     let facts = { prOpened: false, gatesPassed: false, escalated: false, fixCycles: 0 };
     let model: string | null = null;
     let costUsd = 0;
+    let buildStatus: string | null = null;
     if (ticketRunId) {
       const [tr] = await this.db.select().from(ticketRuns).where(eq(ticketRuns.id, ticketRunId));
       if (tr) {
         const readiness = await this.review.mergeReadiness(run.orgId, tr.id);
         // MD-4: a case that needs an integration test passes only with QA's, green in CI.
-        const shortfall = integrationTestShortfall(
-          this.suite(run.suite).cases.find((k) => k.key === c.caseKey)?.needsIntegrationTest,
-          readiness.gates,
-        );
+        // MD-6: a suite that scores builds also needs the APK built after the tests.
+        buildStatus = tr.buildStatus ?? null;
+        const shortfall =
+          integrationTestShortfall(
+            this.suite(run.suite).cases.find((k) => k.key === c.caseKey)?.needsIntegrationTest,
+            readiness.gates,
+          ) ?? buildShortfall(this.suite(run.suite).scoresBuilds, buildStatus);
         const [cycles] = await this.db
           .select({ n: sql<number>`count(*)::int` })
           .from(fixCycles)
@@ -446,6 +452,7 @@ export class EvalService implements OnModuleInit {
         model,
         fixCycles: facts.fixCycles,
         costUsd,
+        buildStatus,
         detail: detail?.slice(0, 2000) ?? null,
         durationMs: Date.now() - started.getTime(),
         completedAt: new Date(),

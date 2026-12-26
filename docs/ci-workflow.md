@@ -57,6 +57,14 @@ The run page lists what the repository's Actions runs uploaded for the run's com
 the unsigned iOS app), with a link to the Actions run where people signed in to GitHub can download
 them. `GET /orgs/:org/ticket-runs/:run/ci-artifacts` returns the same list.
 
+## Repository settings that block it
+
+GitHub's **"Require actions to be pinned to a full-length commit SHA"** (Settings → Actions →
+General) also applies to the actions that other actions use. `subosito/flutter-action` uses
+`actions/cache` by tag, so with that setting on, every Flutter job fails at "Set up job" with
+"actions/cache@v5 is not allowed … must be pinned". Leave it off. The workflow already pins every
+action it uses to a commit SHA.
+
 ## GitHub App permissions it needs
 
 Two permissions the App did not need before (see [github-app.md](github-app.md#changing-the-apps-permissions-later)):

@@ -1,0 +1,4 @@
+# The analyzer's own recommended checks; no lint package, so nothing extra to download.
+analyzer:
+  language:
+    strict-casts: true
