@@ -200,7 +200,7 @@ for (const l of LANGUAGE_SUITES) {
     it(
       "runs every case in the language's sandbox and scores the implementer role",
       async () => {
-        const owner = await app.token("auth0|owner", { email: "owner@example.com" });
+        let owner = await app.token("auth0|owner", { email: "owner@example.com" });
         const mfa = await app.token("auth0|owner", { email: "owner@example.com", amr: ["mfa"] });
         await app.call("GET", "/me", { token: owner });
         const orgId = (
@@ -221,6 +221,8 @@ for (const l of LANGUAGE_SUITES) {
         });
         expect(res.status, JSON.stringify(res.body)).toBe(202);
         await app.get<EvalService>(EvalService).last;
+        // Test tokens last 5 minutes, and a suite that builds APKs runs longer (MD-6).
+        owner = await app.token("auth0|owner", { email: "owner@example.com" });
 
         const run = (await app.call("GET", `/orgs/${orgId}/evals/${res.body.id}`, { token: owner }))
           .body;
