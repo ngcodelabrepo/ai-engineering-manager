@@ -11,14 +11,14 @@ COPY --from=go /usr/local/go /usr/local/go
 RUN ln -s /usr/local/go/bin/go /usr/local/bin/go && ln -s /usr/local/go/bin/gofmt /usr/local/bin/gofmt
 # Modules come only from the module proxy (checked against the checksum database), through the
 # egress proxy, into the run's own home. No toolchain downloads, no C compiler.
+# /tmp and the home are mounted noexec; test binaries are built and run in the workspace
+# (outside the repository, removed afterwards).
 ENV GOTOOLCHAIN=local \
     GOPROXY=https://proxy.golang.org \
     GOSUMDB=sum.golang.org \
     CGO_ENABLED=0 \
     GOPATH=/home/sandbox/go \
     GOCACHE=/home/sandbox/.cache/go-build \
-    # /tmp and the home are mounted noexec; test binaries are built and run in the workspace
-    # (outside the repository, removed afterwards).
     GOTMPDIR=/workspace \
     GOFLAGS=-modcacherw
 WORKDIR /workspace
