@@ -14,6 +14,12 @@ if [ ! -d "$WORKSPACE/.aiem-flutter/gradle" ]; then
   mkdir -p "$WORKSPACE/.aiem-flutter"
   cp -R /opt/flutter-gradle-plugin "$WORKSPACE/.aiem-flutter/gradle"
 fi
+# The SDK's integration_test plugin's Android project, writable for this run (MD-6; the SDK's
+# folder points here). Gradle refuses to configure a project folder it cannot write to.
+if [ ! -d "$WORKSPACE/.aiem-flutter/integration_test_android" ]; then
+  mkdir -p "$WORKSPACE/.aiem-flutter"
+  cp -R /opt/flutter-integration-test-android "$WORKSPACE/.aiem-flutter/integration_test_android"
+fi
 # The Gradle distribution from the warm-up, so the wrapper need not download it again.
 if [ -d /opt/gradle-cache/wrapper/dists ] && [ ! -d "$GRADLE_USER_HOME/wrapper/dists" ]; then
   cp -R /opt/gradle-cache/wrapper/dists "$GRADLE_USER_HOME/wrapper/dists"
