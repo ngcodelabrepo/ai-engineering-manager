@@ -24,6 +24,8 @@ export default async function EvalRunPage({
     handlePageError(err, path);
   }
   const review = run.cases.some((c) => c.expectDefect !== null);
+  // MD-6: suites that score builds record each case's APK build.
+  const builds = run.cases.some((c) => c.buildStatus !== null);
   return (
     <>
       <p>
@@ -59,6 +61,7 @@ export default async function EvalRunPage({
               <th>Result</th>
               <th>Score</th>
               <th>{review ? "Change" : "Fix cycles"}</th>
+              {builds && <th>APK build</th>}
               <th>Cost</th>
               <th>Detail</th>
             </tr>
@@ -78,6 +81,13 @@ export default async function EvalRunPage({
                     ? `${c.expectDefect ? "planted defect" : "clean"}${c.flagged === null ? "" : c.flagged ? ", blocked" : ", let through"}`
                     : c.fixCycles}
                 </td>
+                {builds && (
+                  <td>
+                    <span className="tag" data-testid="case-build">
+                      {c.buildStatus ?? "not built"}
+                    </span>
+                  </td>
+                )}
                 <td>{usd(c.costUsd)}</td>
                 <td>
                   {c.detail}{" "}

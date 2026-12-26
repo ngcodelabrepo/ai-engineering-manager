@@ -39,6 +39,11 @@ export interface EvalSuite {
   technicalContext: string;
   /** MC-6: the tickets' required skills (default JavaScript). */
   skills?: string[];
+  /**
+   * MD-6: a case passes only if the platform built the app (the Android APK) after its tests.
+   * For suites whose repository is a Flutter app with android/.
+   */
+  scoresBuilds?: boolean;
   cases: EvalCase[];
 }
 
@@ -524,11 +529,68 @@ export const SAMPLE_PYTHON: EvalSuite = {
   ],
 };
 
+/**
+ * MD-6: a whole Flutter app (android/ and ios/, unit, widget and integration tests). Scored on its
+ * tests AND on whether the platform builds its APK afterwards.
+ */
+export const SAMPLE_FLUTTER_APP: EvalSuite = {
+  id: "sample-flutter-app",
+  title: "Sample Flutter app (builds)",
+  kind: "implementation",
+  role: "flutter_developer",
+  repository: "examples/sample-flutter-app (Flutter app with android/ and ios/)",
+  architectureSummary:
+    "Flutter app (Material 3); state in a ChangeNotifier; flutter_test and integration_test.",
+  technicalContext:
+    "Dart / Flutter, null-safe. Habits (a ChangeNotifier) and Habit are in lib/habits.dart; the app (HabitsApp, HabitsScreen and the add dialog) is in lib/main.dart. Unit and widget tests are in test/, the device test in integration_test/. The platform builds the Android debug APK after the tests, so the app must keep building.",
+  skills: ["Dart", "Flutter"],
+  scoresBuilds: true,
+  cases: [
+    {
+      key: "T-1",
+      title: "Remove a habit",
+      description:
+        "Add `remove(String name)` to Habits: it removes the habit with that name, notifies listeners and returns true, or returns false without notifying when there is none. In the app, swiping a habit away removes it.",
+      acceptanceCriteria: [
+        "remove(name) removes the habit and returns true",
+        "remove(name) returns false for an unknown name and does not notify listeners",
+        "Swiping a habit's row removes it from the list",
+        "Unit and widget tests cover it",
+      ],
+    },
+    {
+      key: "T-2",
+      title: "Done count in the app bar",
+      description:
+        'The app bar title reads "Today · 2 of 3 done" (habits done today, of all habits); with no habits it stays "Today".',
+      acceptanceCriteria: [
+        'With habits, the title is "Today · <done> of <total> done"',
+        'With no habits, the title is "Today"',
+        "The title updates when a habit is marked done or not",
+        "A widget test covers it",
+      ],
+    },
+    {
+      key: "T-3",
+      title: "Explain a rejected name",
+      description:
+        'In the add dialog, an empty name or one already in use is not accepted: the dialog stays open and shows "Enter a name" or "You already have this habit" under the field.',
+      acceptanceCriteria: [
+        'An empty name shows "Enter a name" and keeps the dialog open',
+        'A name already in use (ignoring case) shows "You already have this habit"',
+        "A valid name closes the dialog and adds the habit",
+        "Widget tests cover all three",
+      ],
+    },
+  ],
+};
+
 export const SUITES: readonly EvalSuite[] = [
   SAMPLE_TODO,
   SAMPLE_REVIEW,
   SAMPLE_FLUTTER,
   SAMPLE_PYTHON,
+  SAMPLE_FLUTTER_APP,
 ];
 
 export function suiteById(id: string): EvalSuite | undefined {

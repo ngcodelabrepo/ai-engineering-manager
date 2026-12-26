@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -97,7 +97,16 @@ export class FakeGitHub implements GitHubApp {
   addInstallation(
     id: number,
     account: string,
-    repos: { id: number; name: string; files?: Record<string, string> }[],
+    repos: {
+      id: number;
+      name: string;
+      files?: Record<string, string>;
+      /**
+       * MD-6: seed from a folder of this repository instead: exactly the files git tracks there,
+       * byte for byte (icons and other binaries too) and with their executable bits.
+       */
+      fromDir?: string;
+    }[],
   ) {
     const list: GitHubRepository[] = [];
     for (const r of repos) {
@@ -110,6 +119,7 @@ export class FakeGitHub implements GitHubApp {
         mkdirSync(join(work, path, ".."), { recursive: true });
         writeFileSync(join(work, path), content);
       }
+      if (r.fromDir) copyTrackedFiles(r.fromDir, work);
       git(["add", "-A"], work);
       git(["commit", "-q", "--allow-empty", "-m", "Initial commit"], work);
       git(["push", "-q", bare, "main"], work);
@@ -542,5 +552,19 @@ export class FakeGitHub implements GitHubApp {
   async stop(): Promise<void> {
     await new Promise<void>((r) => (this.server ? this.server.close(() => r()) : r()));
     rmSync(this.root, { recursive: true, force: true });
+  }
+}
+
+/** Copies the files git tracks under `dir` into `dest`, keeping their bytes and executable bits. */
+function copyTrackedFiles(dir: string, dest: string) {
+  const listing = git(["ls-files", "-s", "-z", "--full-name", "--", "."], dir);
+  const prefix = git(["rev-parse", "--show-prefix"], dir).trim();
+  for (const entry of listing.split("\0").filter(Boolean)) {
+    // "<mode> <object> <stage>\t<path>"
+    const [meta, path] = entry.split("\t") as [string, string];
+    const rel = path.slice(prefix.length);
+    mkdirSync(join(dest, rel, ".."), { recursive: true });
+    copyFileSync(join(dir, rel), join(dest, rel));
+    if (meta.startsWith("100755")) chmodSync(join(dest, rel), 0o755);
   }
 }

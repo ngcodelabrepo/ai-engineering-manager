@@ -27,6 +27,21 @@ export function integrationTestShortfall(
   return null;
 }
 
+/**
+ * MD-6: why a case of a suite that scores builds does not pass, or null when the APK was built
+ * (or the suite does not score builds). The build runs after the tests (MD-2).
+ */
+export function buildShortfall(
+  scoresBuilds: boolean | undefined,
+  buildStatus: string | null,
+): string | null {
+  if (!scoresBuilds) return null;
+  if (buildStatus === "passed") return null;
+  if (buildStatus === "failed") return "The APK did not build.";
+  if (buildStatus === "skipped") return "The APK was not built (the build step was skipped).";
+  return "The APK was not built.";
+}
+
 export const FIX_CYCLE_PENALTY = 0.15;
 export const MIN_PASSED_SCORE = 0.5;
 export const PARTIAL_SCORE = 0.25;

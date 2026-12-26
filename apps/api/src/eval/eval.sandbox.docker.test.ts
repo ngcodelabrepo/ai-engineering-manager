@@ -7,7 +7,7 @@ import { SandboxRunner } from "../sandbox/runner.js";
 import { FakeGitHub } from "../test/fake-github.js";
 import { linkRepository } from "../test/flows.js";
 import { startTestApp } from "../test/test-app.js";
-import { LANGUAGE_PROFILES, type Language } from "../execution/languages.js";
+import { ANDROID_BUILD, LANGUAGE_PROFILES, type Language } from "../execution/languages.js";
 import { EvalService } from "./eval.service.js";
 
 /**
@@ -113,6 +113,12 @@ const LANGUAGE_SUITES: {
   role: string;
   cases: number;
   required: string;
+  /** MD-6: the run's image when it is not the language's (a Flutter app uses the Android one). */
+  image?: string;
+  /** MD-6: seed the repository from the folder's git-tracked files (binaries and modes kept). */
+  tracked?: boolean;
+  /** MD-6: every case must also build its APK. */
+  builds?: boolean;
 }[] = [
   {
     suite: "sample-flutter",
@@ -122,6 +128,18 @@ const LANGUAGE_SUITES: {
     // MD-4: T-4 needs an integration test; scripted QA writes none, so it cannot pass here.
     cases: 4,
     required: "AIEM_REQUIRE_DART_IMAGE",
+  },
+  {
+    // MD-6: a whole Flutter app; scripted cases still run its tests and build its APK.
+    suite: "sample-flutter-app",
+    dir: "sample-flutter-app",
+    language: "dart",
+    role: "flutter_developer",
+    cases: 3,
+    required: "AIEM_REQUIRE_ANDROID_IMAGE",
+    image: ANDROID_BUILD.image,
+    tracked: true,
+    builds: true,
   },
   {
     suite: "sample-python",
@@ -134,7 +152,7 @@ const LANGUAGE_SUITES: {
 ];
 
 for (const l of LANGUAGE_SUITES) {
-  const image = LANGUAGE_PROFILES[l.language].image;
+  const image = l.image ?? LANGUAGE_PROFILES[l.language].image;
   const missing = await runner.check(image).catch((e: Error) => e.message);
   if (missing && process.env[l.required] === "1") {
     throw new Error(`the ${l.suite} suite needs ${image}: ${missing}`);
@@ -147,12 +165,26 @@ for (const l of LANGUAGE_SUITES) {
       // Unset: the language profile's package hosts.
       allowHosts: undefined,
       maxTurns: 10,
-      timeouts: { prepareMs: 120_000, agentMs: 120_000, testMs: 420_000, pushMs: 120_000 },
+      timeouts: {
+        prepareMs: 120_000,
+        agentMs: 120_000,
+        testMs: 420_000,
+        pushMs: 120_000,
+        buildMs: 20 * 60_000,
+      },
     };
     let app: Awaited<ReturnType<typeof startTestApp>>;
 
     beforeAll(async () => {
-      gh.addInstallation(101, "acme", [{ id: 9001, name: l.dir, files: sampleRepo(l.dir) }]);
+      gh.addInstallation(101, "acme", [
+        l.tracked
+          ? {
+              id: 9001,
+              name: l.dir,
+              fromDir: join(import.meta.dirname, "../../../../examples", l.dir),
+            }
+          : { id: 9001, name: l.dir, files: sampleRepo(l.dir) },
+      ]);
       await gh.start();
       app = await startTestApp(
         { githubApp: gh, sandbox: runner, execution: config },
@@ -165,61 +197,72 @@ for (const l of LANGUAGE_SUITES) {
       await gh.stop();
     });
 
-    it("runs every case in the language's sandbox and scores the implementer role", async () => {
-      const owner = await app.token("auth0|owner", { email: "owner@example.com" });
-      const mfa = await app.token("auth0|owner", { email: "owner@example.com", amr: ["mfa"] });
-      await app.call("GET", "/me", { token: owner });
-      const orgId = (
-        await app.call("POST", "/orgs", { token: owner, body: { name: "Org", slug: "org" } })
-      ).body.id;
-      const { projectId } = (
-        await app.call("POST", `/orgs/${orgId}/eval-suites/${l.suite}/project`, { token: owner })
-      ).body;
-      await linkRepository(app, { mfa, orgId, projectId }, 101, 9001);
-      const repo = await app.call("GET", `/orgs/${orgId}/projects/${projectId}/repository`, {
-        token: owner,
-      });
-      expect(repo.body.language).toBe(l.language);
-
-      const res = await app.call("POST", `/orgs/${orgId}/evals`, {
-        token: mfa,
-        body: { suite: l.suite },
-      });
-      expect(res.status, JSON.stringify(res.body)).toBe(202);
-      await app.get<EvalService>(EvalService).last;
-
-      const run = (await app.call("GET", `/orgs/${orgId}/evals/${res.body.id}`, { token: owner }))
-        .body;
-      expect(run.status, run.error).toBe("completed");
-      expect(run.cases).toHaveLength(l.cases);
-      for (const c of run.cases) {
-        expect(c.ticketRunId, c.detail).toBeTruthy();
-        expect(c.model).toBe("scripted");
-        expect(c.role).toBe(l.role);
-        const tr = (
-          await app.call("GET", `/orgs/${orgId}/ticket-runs/${c.ticketRunId}`, { token: owner })
+    it(
+      "runs every case in the language's sandbox and scores the implementer role",
+      async () => {
+        const owner = await app.token("auth0|owner", { email: "owner@example.com" });
+        const mfa = await app.token("auth0|owner", { email: "owner@example.com", amr: ["mfa"] });
+        await app.call("GET", "/me", { token: owner });
+        const orgId = (
+          await app.call("POST", "/orgs", { token: owner, body: { name: "Org", slug: "org" } })
+        ).body.id;
+        const { projectId } = (
+          await app.call("POST", `/orgs/${orgId}/eval-suites/${l.suite}/project`, { token: owner })
         ).body;
-        // The sample's own tests pass in the language's sandbox, run by its implementer.
-        expect(tr, tr.log).toMatchObject({ testExitCode: 0, implementerRole: l.role });
-        if (l.suite === "sample-flutter" && c.caseKey === "T-4") {
-          // No CI workflow in this repository: QA is told not to write integration tests.
-          expect(tr.log).toContain("QA adds no integration tests");
-          // (Other gates may still be open in a scripted run; then they are what the detail names.)
-          expect(c.detail).toMatch(
-            /needs an integration test, and QA wrote none|Gates not passing/,
-          );
-          expect(c.status).not.toBe("passed");
+        await linkRepository(app, { mfa, orgId, projectId }, 101, 9001);
+        const repo = await app.call("GET", `/orgs/${orgId}/projects/${projectId}/repository`, {
+          token: owner,
+        });
+        expect(repo.body.language).toBe(l.language);
+
+        const res = await app.call("POST", `/orgs/${orgId}/evals`, {
+          token: mfa,
+          body: { suite: l.suite },
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(202);
+        await app.get<EvalService>(EvalService).last;
+
+        const run = (await app.call("GET", `/orgs/${orgId}/evals/${res.body.id}`, { token: owner }))
+          .body;
+        expect(run.status, run.error).toBe("completed");
+        expect(run.cases).toHaveLength(l.cases);
+        for (const c of run.cases) {
+          expect(c.ticketRunId, c.detail).toBeTruthy();
+          expect(c.model).toBe("scripted");
+          expect(c.role).toBe(l.role);
+          const tr = (
+            await app.call("GET", `/orgs/${orgId}/ticket-runs/${c.ticketRunId}`, { token: owner })
+          ).body;
+          // The sample's own tests pass in the language's sandbox, run by its implementer.
+          expect(tr, tr.log).toMatchObject({ testExitCode: 0, implementerRole: l.role });
+          if (l.builds) {
+            // MD-6: the platform built the app's APK after its tests, and the suite scored it.
+            expect(tr.buildStatus, tr.buildSummary ?? tr.log).toBe("passed");
+            expect(c.buildStatus).toBe("passed");
+            expect(c.detail).not.toMatch(/APK/);
+          }
+          if (l.suite === "sample-flutter" && c.caseKey === "T-4") {
+            // No CI workflow in this repository: QA is told not to write integration tests.
+            expect(tr.log).toContain("QA adds no integration tests");
+            // (Other gates may still be open in a scripted run; then they are what the detail names.)
+            expect(c.detail).toMatch(
+              /needs an integration test, and QA wrote none|Gates not passing/,
+            );
+            expect(c.status).not.toBe("passed");
+          }
         }
-      }
-      // Scored per role and model, like every suite (the regression alert compares these).
-      expect(run.scores).toEqual([
-        expect.objectContaining({
-          role: l.role,
-          model: "scripted",
-          mode: "scripted",
-          cases: l.cases,
-        }),
-      ]);
-    });
+        // Scored per role and model, like every suite (the regression alert compares these).
+        expect(run.scores).toEqual([
+          expect.objectContaining({
+            role: l.role,
+            model: "scripted",
+            mode: "scripted",
+            cases: l.cases,
+          }),
+        ]);
+      },
+      // MD-6: three Android builds take a while.
+      l.builds ? 45 * 60_000 : undefined,
+    );
   });
 }

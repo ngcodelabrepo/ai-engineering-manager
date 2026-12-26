@@ -118,7 +118,7 @@ jobs:
   android-build-image:
     name: Android build image (real Docker)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Free disk space (the Android image needs several GB)
         run: |
@@ -140,6 +140,13 @@ jobs:
         run: pnpm sandbox:images:android
       - name: Android build tests (hardening, flutter build apk through the allow-list)
         run: pnpm --filter @aiem/api exec vitest run src/sandbox/android.sandbox.docker.test.ts
+        env:
+          AIEM_REQUIRE_DOCKER: "1"
+          AIEM_REQUIRE_ANDROID_IMAGE: "1"
+      - name: Sample Flutter app, scripted, builds its APK (MD-6)
+        run: >-
+          pnpm --filter @aiem/api exec vitest run src/eval/eval.sandbox.docker.test.ts
+          -t "sample-flutter-app"
         env:
           AIEM_REQUIRE_DOCKER: "1"
           AIEM_REQUIRE_ANDROID_IMAGE: "1"
