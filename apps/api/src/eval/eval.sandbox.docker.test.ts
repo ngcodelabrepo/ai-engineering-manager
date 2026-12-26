@@ -119,7 +119,8 @@ const LANGUAGE_SUITES: {
     dir: "sample-flutter",
     language: "dart",
     role: "flutter_developer",
-    cases: 3,
+    // MD-4: T-4 needs an integration test; scripted QA writes none, so it cannot pass here.
+    cases: 4,
     required: "AIEM_REQUIRE_DART_IMAGE",
   },
   {
@@ -200,6 +201,15 @@ for (const l of LANGUAGE_SUITES) {
         ).body;
         // The sample's own tests pass in the language's sandbox, run by its implementer.
         expect(tr, tr.log).toMatchObject({ testExitCode: 0, implementerRole: l.role });
+        if (l.suite === "sample-flutter" && c.caseKey === "T-4") {
+          // No CI workflow in this repository: QA is told not to write integration tests.
+          expect(tr.log).toContain("QA adds no integration tests");
+          // (Other gates may still be open in a scripted run; then they are what the detail names.)
+          expect(c.detail).toMatch(
+            /needs an integration test, and QA wrote none|Gates not passing/,
+          );
+          expect(c.status).not.toBe("passed");
+        }
       }
       // Scored per role and model, like every suite (the regression alert compares these).
       expect(run.scores).toEqual([

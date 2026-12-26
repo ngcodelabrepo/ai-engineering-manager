@@ -22,15 +22,16 @@ status `aiem/quality-gates`, so branch protection can enforce it too.
 
 ## Gates
 
-| Gate                                                                       | Source              | Critical                                                              |
-| -------------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------- |
-| Tests (run by the platform after the agent)                                | sandbox             | always                                                                |
-| Each CI check run on the PR's head commit                                  | GitHub checks       | by default; a project can make CI advisory or ignore a named check    |
-| Each check the commit's platform CI workflow declares but has not reported | GitHub checks       | pending until it reports ([ci-workflow.md](ci-workflow.md), MD-3)     |
-| Independent code review                                                    | latest review round | always                                                                |
-| QA tests (acceptance criteria, MB-4)                                       | sandbox             | when QA is required (default)                                         |
-| Static analysis (MC-4)                                                     | sandbox             | when analysis is `required`; default `advisory` (shown, not blocking) |
-| Android build (MD-2, Flutter apps)                                         | sandbox             | when build is `required`; default `advisory`                          |
+| Gate                                                                                  | Source                | Critical                                                                     |
+| ------------------------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------- |
+| Tests (run by the platform after the agent)                                           | sandbox               | always                                                                       |
+| Each CI check run on the PR's head commit                                             | GitHub checks         | by default; a project can make CI advisory or ignore a named check           |
+| Each check the commit's platform CI workflow declares but has not reported            | GitHub checks         | pending until it reports ([ci-workflow.md](ci-workflow.md), MD-3)            |
+| Independent code review                                                               | latest review round   | always                                                                       |
+| QA tests (acceptance criteria, MB-4)                                                  | sandbox               | when QA is required (default)                                                |
+| QA integration tests (Flutter, MD-4): present when QA added `integration_test/` files | the CI emulator check | when QA is required ([qa.md](qa.md#integration-tests-for-flutter-apps-md-4)) |
+| Static analysis (MC-4)                                                                | sandbox               | when analysis is `required`; default `advisory` (shown, not blocking)        |
+| Android build (MD-2, Flutter apps)                                                    | sandbox               | when build is `required`; default `advisory`                                 |
 
 **Static analysis (MC-4).** After the tests pass, the platform runs the language's analyser in the
 same sandbox: `flutter analyze` / `dart analyze`, the project's `lint` script (TypeScript), `ruff

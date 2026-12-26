@@ -36,7 +36,14 @@ import {
   type EvalRunRow,
 } from "./eval.schema.js";
 import { EVAL_EXECUTOR, type EvalCaseExecutor } from "./executor.js";
-import { compare, reviewRates, scoreCase, scoreReviewCase, suiteScore } from "./scoring.js";
+import {
+  compare,
+  integrationTestShortfall,
+  reviewRates,
+  scoreCase,
+  scoreReviewCase,
+  suiteScore,
+} from "./scoring.js";
 import { AllocationService } from "../allocation/allocation.service.js";
 import { reviewComments, reviews } from "../review/review.schema.js";
 import { SUITES, suiteById, type EvalSuite } from "./suites.js";
@@ -404,13 +411,18 @@ export class EvalService implements OnModuleInit {
       const [tr] = await this.db.select().from(ticketRuns).where(eq(ticketRuns.id, ticketRunId));
       if (tr) {
         const readiness = await this.review.mergeReadiness(run.orgId, tr.id);
+        // MD-4: a case that needs an integration test passes only with QA's, green in CI.
+        const shortfall = integrationTestShortfall(
+          this.suite(run.suite).cases.find((k) => k.key === c.caseKey)?.needsIntegrationTest,
+          readiness.gates,
+        );
         const [cycles] = await this.db
           .select({ n: sql<number>`count(*)::int` })
           .from(fixCycles)
           .where(eq(fixCycles.ticketRunId, tr.id));
         facts = {
           prOpened: tr.prNumber !== null,
-          gatesPassed: readiness.ready,
+          gatesPassed: readiness.ready && shortfall === null,
           escalated: tr.escalatedAt !== null,
           fixCycles: Number(cycles?.n ?? 0),
         };
@@ -419,9 +431,9 @@ export class EvalService implements OnModuleInit {
         detail =
           tr.escalation ??
           tr.error ??
-          (readiness.ready
-            ? "Every gate passed."
-            : `Gates not passing: ${readiness.blockers.join("; ")}`);
+          (!readiness.ready
+            ? `Gates not passing: ${readiness.blockers.join("; ")}`
+            : (shortfall ?? "Every gate passed."));
       }
     }
     const scored = scoreCase(facts);

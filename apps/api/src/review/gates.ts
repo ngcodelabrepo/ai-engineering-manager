@@ -139,6 +139,56 @@ export function qaGate(
   }
 }
 
+/**
+ * MD-4: QA's integration tests for a Flutter app (integration_test/). They need a device, so CI
+ * runs them on an Android emulator, and that check's result is this gate. None when QA added no
+ * integration tests. Unit and widget tests stay in the sandbox (the qa gate).
+ */
+export function qaIntegrationGate(
+  run: { qaFiles: string[] | null },
+  checks: CheckRun[] | { error: string } | null,
+  policy: GatePolicy,
+  checkName: string,
+): Gate | null {
+  const files = (run.qaFiles ?? []).filter((f) => f.startsWith("integration_test/"));
+  if (files.length === 0 || policy.qa === "off") return null;
+  const base = {
+    key: "qa:integration",
+    label: "QA integration tests (Android emulator in CI)",
+    critical: policy.qa === "required",
+    source: "github_checks" as const,
+  };
+  if (checks === null || "error" in checks) {
+    return {
+      ...base,
+      status: "pending",
+      summary: `${files.length} integration test file(s); CI's result is not readable yet`,
+    };
+  }
+  const check = checks.find((c) => c.name === checkName);
+  if (!check) {
+    return {
+      ...base,
+      status: "pending",
+      summary: `${files.length} integration test file(s); waiting for the "${checkName}" CI check`,
+    };
+  }
+  const status = checkStatus(check);
+  return {
+    ...base,
+    status: status === "skipped" ? "failed" : status,
+    summary:
+      status === "passed"
+        ? `${files.length} integration test file(s) pass on the emulator`
+        : status === "pending"
+          ? `${files.length} integration test file(s); running on the emulator`
+          : status === "skipped"
+            ? `The "${checkName}" check was skipped, so the integration tests did not run`
+            : `The integration tests fail on the emulator (${check.conclusion})`,
+    detailsUrl: check.detailsUrl,
+  };
+}
+
 /** MC-4: the platform's static analysis of the change. */
 export function analysisGate(
   run: {

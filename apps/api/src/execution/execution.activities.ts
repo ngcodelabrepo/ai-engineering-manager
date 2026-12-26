@@ -8,6 +8,8 @@ import { modelInvocations } from "../gateway/gateway.schema.js";
 import type { BudgetLimits } from "../gateway/budget.js";
 import { BUDGET_LIMITS, GatewayService } from "../gateway/gateway.service.js";
 import { RUN_TOKENS, RunTokens } from "../gateway/run-token.js";
+import { CiWorkflowService } from "../github/ci-workflow.service.js";
+import { FLUTTER_CHECKS } from "../github/flutter-ci-workflow.js";
 import { GitHubService } from "../github/github.service.js";
 import { modelRef, ModelsService } from "../models/models.service.js";
 import { tickets, type TicketRow } from "../planning/planning.schema.js";
@@ -31,6 +33,11 @@ export type { TicketRunInput } from "./types.js";
 import type { FixTask } from "./steps.js";
 import type { TicketRunInput } from "./types.js";
 import { BuildsService } from "./builds.service.js";
+import {
+  integrationQaGuidance,
+  isIntegrationTestFile,
+  withIntegrationTestDependency,
+} from "./flutter-integration.js";
 import { implementerFor } from "./implementers.js";
 import { ANDROID_BUILD, type LanguageProfile } from "./languages.js";
 
@@ -81,6 +88,7 @@ export class ExecutionActivitiesService {
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(AllocationService) private readonly allocations: AllocationService,
     @Inject(BuildsService) private readonly builds: BuildsService,
+    @Inject(CiWorkflowService) private readonly ciWorkflow: CiWorkflowService,
   ) {}
 
   private async update(id: string, values: Partial<typeof ticketRuns.$inferInsert>) {
@@ -767,9 +775,33 @@ export class ExecutionActivitiesService {
     );
     await session.writeSecret("qa-gateway-token", token);
     const file = (await session.readFiles(".aiem/task.json")).get(".aiem/task.json");
-    const task = JSON.parse(file!.toString("utf8")) as Record<string, unknown>;
+    const task = JSON.parse(file!.toString("utf8")) as Record<string, unknown> & {
+      implementer?: { qaGuidance?: string };
+    };
+    // MD-4: for a Flutter app, whether QA may add integration tests (only if CI runs them).
+    const integration = await this.integrationTests(run);
+    if (integration.flutter) {
+      note(
+        integration.ciRunsThem
+          ? `QA may add integration tests: the "${FLUTTER_CHECKS.android}" CI check runs them`
+          : "QA adds no integration tests: no CI workflow on the default branch runs them",
+      );
+    }
     await session.writeFiles({
-      ".aiem/task.json": JSON.stringify({ ...task, qa: { model: model.modelId } }),
+      ".aiem/task.json": JSON.stringify({
+        ...task,
+        qa: { model: model.modelId, integrationTests: integration.ciRunsThem },
+        ...(integration.flutter && task.implementer
+          ? {
+              implementer: {
+                ...task.implementer,
+                qaGuidance:
+                  (task.implementer.qaGuidance ?? "") +
+                  integrationQaGuidance(integration.ciRunsThem, FLUTTER_CHECKS.android),
+              },
+            }
+          : {}),
+      }),
     });
 
     const r = await this.step(session, ["qa"], this.config.timeouts.agentMs, note, stream);
@@ -817,6 +849,11 @@ export class ExecutionActivitiesService {
         return;
       }
     }
+    // MD-4: integration tests need the integration_test SDK package; QA may not edit pubspec.yaml,
+    // so the platform adds that one dev dependency itself, in its own commit.
+    if (integration.ciRunsThem && files.some(isIntegrationTestFile)) {
+      await this.addIntegrationTestDependency(session, note);
+    }
     note(`$ ${testCommand}`);
     const tests = await session.exec(["sh", "-c", testCommand], {
       cwd: "repo",
@@ -833,6 +870,51 @@ export class ExecutionActivitiesService {
       qaModel: alloc.model,
       qaOutput: tail(tests.stdout + tests.stderr, 20_000),
     });
+  }
+
+  /** MD-4: a Flutter app's QA may add integration tests when CI runs them on an emulator. */
+  private async integrationTests(run: TicketRunRow) {
+    const link = await this.github.getLink(run.orgId, run.projectId);
+    if (link?.language !== "dart") return { flutter: false, ciRunsThem: false };
+    const repo = await this.github.repoRef(run.orgId, run.projectId);
+    if (!repo) return { flutter: true, ciRunsThem: false };
+    const checks = await this.ciWorkflow.expectedChecks(
+      run.orgId,
+      run.projectId,
+      repo,
+      repo.defaultBranch,
+    );
+    return { flutter: true, ciRunsThem: checks.includes(FLUTTER_CHECKS.android) };
+  }
+
+  private async addIntegrationTestDependency(session: SandboxSession, note: (t: string) => void) {
+    const pubspec = (await session.readFiles("repo/pubspec.yaml")).get("repo/pubspec.yaml");
+    const updated = pubspec ? withIntegrationTestDependency(pubspec.toString("utf8")) : null;
+    if (!updated) return;
+    await session.writeFiles({ "repo/pubspec.yaml": updated });
+    const r = await session.exec(
+      [
+        "git",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "user.name=AIEM Platform",
+        "-c",
+        "user.email=platform@aiem.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "Add the integration_test dev dependency (for QA's integration tests)",
+        "--",
+        "pubspec.yaml",
+      ],
+      { cwd: "repo", timeoutMs: 30_000 },
+    );
+    note(
+      r.exitCode === 0
+        ? "Added the integration_test dev dependency to pubspec.yaml"
+        : `Could not add the integration_test dev dependency: ${r.stderr.trim()}`,
+    );
   }
 
   /**

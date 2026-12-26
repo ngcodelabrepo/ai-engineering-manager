@@ -3,6 +3,7 @@ import {
   analysisGate,
   buildGate,
   qaGate,
+  qaIntegrationGate,
   ciGates,
   commentableLines,
   DEFAULT_POLICY,
@@ -57,6 +58,48 @@ describe("CI checks a workflow declares (MD-3)", () => {
       ["iOS build (no code signing)"],
     );
     expect(gates).toEqual([]);
+  });
+});
+
+describe("QA integration tests (MD-4)", () => {
+  const ANDROID = "Android integration tests";
+  const run = { qaFiles: ["test/cart_test.dart", "integration_test/checkout_test.dart"] };
+  const check = (status: string, conclusion: string | null) => ({
+    name: ANDROID,
+    status,
+    conclusion,
+    detailsUrl: "https://github.com/a/b/actions/runs/1",
+    app: "github-actions",
+  });
+
+  it("is absent when QA wrote no integration tests, or QA is off", () => {
+    expect(
+      qaIntegrationGate({ qaFiles: ["test/a_test.dart"] }, [], DEFAULT_POLICY, ANDROID),
+    ).toBeNull();
+    expect(qaIntegrationGate(run, [], { ...DEFAULT_POLICY, qa: "off" }, ANDROID)).toBeNull();
+  });
+
+  it("takes its result from the emulator check, and blocks until it passes", () => {
+    const at = (checks: Parameters<typeof qaIntegrationGate>[1]) =>
+      qaIntegrationGate(run, checks, DEFAULT_POLICY, ANDROID)!;
+    expect(at([])).toMatchObject({ key: "qa:integration", status: "pending", critical: true });
+    expect(at(null).status).toBe("pending");
+    expect(at({ error: "GitHub 500" }).status).toBe("pending");
+    expect(at([check("in_progress", null)]).status).toBe("pending");
+    expect(at([check("completed", "failure")])).toMatchObject({
+      status: "failed",
+      source: "github_checks",
+      detailsUrl: "https://github.com/a/b/actions/runs/1",
+    });
+    // A skipped emulator job means the tests did not run: not a pass.
+    expect(at([check("completed", "skipped")]).status).toBe("failed");
+    const passed = at([check("completed", "success")]);
+    expect(passed).toMatchObject({
+      status: "passed",
+      summary: "1 integration test file(s) pass on the emulator",
+    });
+    expect(readiness([testsGate(0, "flutter test"), at([])]).ready).toBe(false);
+    expect(readiness([testsGate(0, "flutter test"), passed]).ready).toBe(true);
   });
 });
 

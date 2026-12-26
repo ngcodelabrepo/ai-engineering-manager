@@ -10,12 +10,12 @@ model calls.
 
 ## Suites
 
-| Suite            | Role                 | Repository                                                  | Tickets                |
-| ---------------- | -------------------- | ----------------------------------------------------------- | ---------------------- |
-| `sample-todo`    | `backend_developer`  | `examples/sample-repo` (Node.js, `node:test`)               | 5                      |
-| `sample-review`  | `code_reviewer`      | `examples/sample-repo`                                      | 7 known changes (MB-3) |
-| `sample-flutter` | `flutter_developer`  | `examples/sample-flutter` (Flutter package, `flutter_test`) | 3 (MC-6)               |
-| `sample-python`  | `software_developer` | `examples/sample-python` (Python package, pytest, ruff)     | 3 (MC-6)               |
+| Suite            | Role                 | Repository                                              | Tickets                                       |
+| ---------------- | -------------------- | ------------------------------------------------------- | --------------------------------------------- |
+| `sample-todo`    | `backend_developer`  | `examples/sample-repo` (Node.js, `node:test`)           | 5                                             |
+| `sample-review`  | `code_reviewer`      | `examples/sample-repo`                                  | 7 known changes (MB-3)                        |
+| `sample-flutter` | `flutter_developer`  | `examples/sample-flutter` (Flutter app, `flutter_test`) | 4 (MC-6; T-4 needs an integration test, MD-4) |
+| `sample-python`  | `software_developer` | `examples/sample-python` (Python package, pytest, ruff) | 3 (MC-6)                                      |
 
 The language suites (MC-6) run in their language's sandbox image with its package hosts, and are
 scored per role and model like every other suite, with the same regression alert. Each needs its
@@ -126,3 +126,12 @@ also stores **recall** (the share of planted defects the reviewer blocked) and t
 previous score for the same role, model and mode. With model calls on, each case costs at most one
 review (US$1 per-run cap), so 7 cases cost at most US$7. The monthly cap still applies. The GitHub App
 uses `contents: write` (already granted) to create the fixture branches.
+
+### A case that needs an integration test (MD-4)
+
+`sample-flutter` case **T-4** (checkout flow) passes only if QA adds an integration test and it
+passes on the Android emulator in CI: the `qa:integration` gate. Its repository needs `android/`
+(`flutter create --platforms=android --project-name sample_cart .`, committed once) and the
+platform's CI workflow on the default branch. See `examples/sample-flutter/README.md`. Without
+them QA writes no integration test, and T-4 is recorded with "The case needs an integration test,
+and QA wrote none."

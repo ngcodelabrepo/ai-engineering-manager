@@ -12,6 +12,12 @@ export interface EvalCase {
   change?: Record<string, string>;
   /** Review suites: the planted defect, or null for a clean change. */
   defect?: { path: string; summary: string } | null;
+  /**
+   * MD-4: the case passes only if QA added integration tests and they passed on the emulator
+   * (the qa:integration gate). Its repository needs an app with android/ and the platform's CI
+   * workflow on the default branch (docs/evals.md).
+   */
+  needsIntegrationTest?: boolean;
 }
 
 export interface EvalSuite {
@@ -410,10 +416,11 @@ export const SAMPLE_FLUTTER: EvalSuite = {
   title: "Sample Flutter cart",
   kind: "implementation",
   role: "flutter_developer",
-  repository: "examples/sample-flutter (Flutter package, flutter_test)",
-  architectureSummary: "Flutter package; state in a ChangeNotifier; flutter_test.",
+  repository:
+    "examples/sample-flutter (Flutter app, flutter_test; android/ and the CI workflow for T-4)",
+  architectureSummary: "Flutter app; state in a ChangeNotifier; Navigator 1.0; flutter_test.",
   technicalContext:
-    "Dart / Flutter, null-safe. Cart is a ChangeNotifier in lib/cart.dart; CartSummary listens to it. Tests in test/ use flutter_test (test and testWidgets).",
+    "Dart / Flutter, null-safe. Cart is a ChangeNotifier in lib/cart.dart; CartSummary listens to it. The app (CartApp, MaterialApp with a home screen) is in lib/main.dart. Tests in test/ use flutter_test (test and testWidgets); integration tests, when there are any, go in integration_test/.",
   skills: ["Dart", "Flutter"],
   cases: [
     {
@@ -451,6 +458,19 @@ export const SAMPLE_FLUTTER: EvalSuite = {
         "After adding an item the summary shows the count and total",
         "A widget test (testWidgets) covers both states",
       ],
+    },
+    {
+      key: "T-4",
+      title: "Checkout",
+      description:
+        'On the app\'s home screen (CartApp in lib/main.dart), add a "Checkout" button under the summary. Tapping it opens an "Order placed" screen showing the order total; its "Back to shop" button returns to the home screen, where the cart is now empty (the summary shows "0 items · 0.00"). The button is disabled while the cart is empty.',
+      acceptanceCriteria: [
+        'Tapping "Checkout" opens a screen showing "Order placed" and the order total',
+        '"Back to shop" returns to the home screen, where the summary shows "0 items · 0.00"',
+        '"Checkout" is disabled while the cart is empty',
+        "The whole flow is covered by an integration test that drives the app",
+      ],
+      needsIntegrationTest: true,
     },
   ],
 };

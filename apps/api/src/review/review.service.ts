@@ -17,7 +17,9 @@ import { decisions } from "../architecture/architecture.schema.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DB, type Db } from "../db/client.js";
 import { ticketRuns, type TicketRunRow } from "../execution/execution.schema.js";
+import type { CheckRun } from "../github/app-client.js";
 import { CiWorkflowService } from "../github/ci-workflow.service.js";
+import { FLUTTER_CHECKS } from "../github/flutter-ci-workflow.js";
 import { GitHubService } from "../github/github.service.js";
 import { allocationDecisions } from "../models/models.schema.js";
 import { tickets } from "../planning/planning.schema.js";
@@ -33,6 +35,7 @@ import {
   analysisGate,
   buildGate,
   qaGate,
+  qaIntegrationGate,
   testsGate,
   type Gate,
   type GatePolicy,
@@ -412,9 +415,11 @@ export class ReviewService implements OnModuleInit {
     ];
 
     const repo = await this.github.repoRef(run.orgId, run.projectId);
+    let checkRuns: CheckRun[] | { error: string } | null = null;
     if (repo && run.headSha) {
       try {
         const checks = await this.github.client.checkRuns(repo, run.headSha);
+        checkRuns = checks;
         const expected = await this.ciWorkflow.expectedChecks(
           run.orgId,
           run.projectId,
@@ -423,9 +428,13 @@ export class ReviewService implements OnModuleInit {
         );
         gates.push(...ciGates(checks, policy, expected));
       } catch (err) {
-        gates.push(...ciGates({ error: err instanceof Error ? err.message : String(err) }, policy));
+        checkRuns = { error: err instanceof Error ? err.message : String(err) };
+        gates.push(...ciGates(checkRuns, policy));
       }
     }
+    // MD-4: QA's integration tests, by the emulator check that runs them.
+    const integration = qaIntegrationGate(run, checkRuns, policy, FLUTTER_CHECKS.android);
+    if (integration) gates.push(integration);
 
     const [latest] = await this.db
       .select()

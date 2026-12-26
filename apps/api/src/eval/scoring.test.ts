@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { compare, reviewRates, scoreCase, scoreReviewCase, suiteScore } from "./scoring.js";
+import {
+  compare,
+  integrationTestShortfall,
+  reviewRates,
+  scoreCase,
+  scoreReviewCase,
+  suiteScore,
+} from "./scoring.js";
 
 describe("evaluation scoring", () => {
   const base = { prOpened: true, gatesPassed: true, escalated: false, fixCycles: 0 };
@@ -71,5 +78,20 @@ describe("reviewer scoring", () => {
       ]),
     ).toEqual({ recall: 0.6667, falsePositiveRate: 0.5 });
     expect(reviewRates([])).toEqual({ recall: null, falsePositiveRate: null });
+  });
+});
+
+describe("cases that need an integration test (MD-4)", () => {
+  it("count only with QA's integration tests passing in CI", () => {
+    expect(integrationTestShortfall(undefined, [])).toBeNull();
+    expect(integrationTestShortfall(true, [{ key: "qa", status: "passed" }])).toBe(
+      "The case needs an integration test, and QA wrote none.",
+    );
+    expect(integrationTestShortfall(true, [{ key: "qa:integration", status: "pending" }])).toBe(
+      "The case needs an integration test: it is pending.",
+    );
+    expect(
+      integrationTestShortfall(true, [{ key: "qa:integration", status: "passed" }]),
+    ).toBeNull();
   });
 });
