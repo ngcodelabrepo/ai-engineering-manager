@@ -8,10 +8,10 @@ FROM ${BASE_IMAGE}
 ARG CMDLINE_TOOLS_VERSION=11076708
 ARG CMDLINE_TOOLS_SHA256=2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
 USER root
+# Dependencies downloaded while warming up; read-only at run time (Gradle's read-only cache).
 ENV ANDROID_HOME=/opt/android-sdk \
     ANDROID_SDK_ROOT=/opt/android-sdk \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
-    # Dependencies downloaded while warming up; read-only at run time (Gradle's read-only cache).
     GRADLE_RO_DEP_CACHE=/opt/gradle-cache/caches
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openjdk-17-jdk-headless \
