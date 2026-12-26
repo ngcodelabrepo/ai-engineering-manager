@@ -3,7 +3,7 @@
 ARG BASE_IMAGE=aiem/sandbox-base:1
 FROM ${BASE_IMAGE}
 # Pinned stable release (the tag the stable branch pointed at when chosen).
-ARG FLUTTER_VERSION=3.50.2
+ARG FLUTTER_VERSION=3.50.4
 USER root
 ENV FLUTTER_ROOT=/opt/flutter \
     FLUTTER_SUPPRESS_ANALYTICS=true \

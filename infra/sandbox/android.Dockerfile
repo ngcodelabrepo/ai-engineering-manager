@@ -2,7 +2,7 @@
 # The Flutter image plus a JDK and the Android SDK, so `flutter build apk` runs in the sandbox.
 # linux/amd64 only: the Android SDK's host tools (aapt2, ...) exist for x86-64 Linux only. On an
 # Apple-silicon Mac Docker Desktop runs it through emulation (slower, same result).
-ARG BASE_IMAGE=aiem/sandbox-dart:1
+ARG BASE_IMAGE=aiem/sandbox-dart:2
 FROM ${BASE_IMAGE}
 # Pinned: Android command-line tools (checked against its published SHA-256).
 ARG CMDLINE_TOOLS_VERSION=11076708

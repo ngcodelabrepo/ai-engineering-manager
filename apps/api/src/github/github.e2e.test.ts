@@ -179,7 +179,7 @@ describe("GitHub App: install, link, webhooks", () => {
     expect(shown.body.profile).toMatchObject({
       language: "dart",
       label: "Dart / Flutter",
-      image: "aiem/sandbox-dart:1",
+      image: "aiem/sandbox-dart:2",
       allowHosts: ["pub.dev", "storage.googleapis.com"],
     });
     // Detection reads root files with a read-only token for that repository.

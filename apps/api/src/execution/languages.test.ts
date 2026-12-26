@@ -154,13 +154,13 @@ describe("refusing languages without a sandbox image (MC-1)", () => {
     );
     // MC-2: the Flutter image has a build script now.
     const dart = await languageSandboxProblem(
-      sandbox(["aiem/sandbox-dart:1"]),
+      sandbox(["aiem/sandbox-dart:2"]),
       LANGUAGE_PROFILES.dart,
     );
     expect(dart).toEqual({
       code: "language_unsupported",
       message:
-        'Dart / Flutter projects need the sandbox image aiem/sandbox-dart:1: run "pnpm sandbox:images && pnpm sandbox:images:dart".',
+        'Dart / Flutter projects need the sandbox image aiem/sandbox-dart:2: run "pnpm sandbox:images && pnpm sandbox:images:dart".',
     });
   });
 
