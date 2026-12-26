@@ -12,6 +12,21 @@ export interface CaseFacts {
   fixCycles: number;
 }
 
+/**
+ * MD-4: why a case that needs an integration test does not count as passing its gates, or null
+ * when it does (or does not need one). QA's integration tests are the qa:integration gate.
+ */
+export function integrationTestShortfall(
+  needsIntegrationTest: boolean | undefined,
+  gates: { key: string; status: string }[],
+): string | null {
+  if (!needsIntegrationTest) return null;
+  const gate = gates.find((g) => g.key === "qa:integration");
+  if (!gate) return "The case needs an integration test, and QA wrote none.";
+  if (gate.status !== "passed") return `The case needs an integration test: it is ${gate.status}.`;
+  return null;
+}
+
 export const FIX_CYCLE_PENALTY = 0.15;
 export const MIN_PASSED_SCORE = 0.5;
 export const PARTIAL_SCORE = 0.25;

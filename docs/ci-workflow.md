@@ -16,7 +16,8 @@ On every pull request (and by hand from the Actions tab):
 | `iOS build (no code signing)` | macos-latest | `flutter build ios --release --no-codesign`; the unsigned `Runner.app` is uploaded as `Runner-unsigned.zip` |
 
 - With no `integration_test/` folder the emulator is not started. The job notes that and passes.
-  MD-4 adds integration tests written by QA.
+  QA writes integration tests for Flutter apps whose default branch has this workflow, and their
+  result is the QA integration gate ([qa.md](qa.md#integration-tests-for-flutter-apps-md-4)).
 - The iOS job is optional (untick it when proposing). macOS runners cost ten times the minutes of
   Linux ones.
 - Flutter: the exact version under `environment: flutter:` in the repository's `pubspec.yaml`,
