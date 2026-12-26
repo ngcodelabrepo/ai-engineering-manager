@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
   declaredChecks,
-  DEFAULT_FLUTTER_VERSION,
   FLUTTER_CHECKS,
   flutterChecks,
   flutterWorkflowYaml,
+  pinnedFlutter,
 } from "./flutter-ci-workflow.js";
 
 interface Step {
@@ -53,18 +53,38 @@ describe("Flutter CI workflow", () => {
     expect(uploads).toEqual(["build/app/outputs/flutter-apk/app-debug.apk", "Runner-unsigned.zip"]);
   });
 
-  it("pins every action to a commit and Flutter to the sandbox's version", () => {
+  it("pins every action to a commit", () => {
     const uses = Object.values(wf.jobs)
       .flatMap((j) => j.steps)
       .map((s) => s.uses)
       .filter((u): u is string => Boolean(u));
     expect(uses.length).toBeGreaterThan(5);
     for (const u of uses) expect(u).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/);
-    const versions = Object.values(wf.jobs)
+  });
+
+  const flutterVersions = (y: string) =>
+    Object.values((parse(y) as Workflow).jobs)
       .flatMap((j) => j.steps)
       .filter((s) => s.uses?.startsWith("subosito/flutter-action@"))
-      .map((s) => s.with?.["flutter-version"]);
-    expect(new Set(versions)).toEqual(new Set([DEFAULT_FLUTTER_VERSION]));
+      .map((s) => [s.with?.["flutter-version"], s.with?.channel]);
+
+  it("uses the latest stable Flutter unless the pubspec pins one", () => {
+    // Found on the Mac: a sandbox-version pin broke an app made by a newer Flutter.
+    expect(new Set(flutterVersions(yaml).map(String))).toEqual(new Set([",stable"]));
+    const pinned = flutterWorkflowYaml({ ios: true, flutterVersion: "3.50.4" });
+    expect(new Set(flutterVersions(pinned).map(String))).toEqual(new Set(["3.50.4,stable"]));
+  });
+
+  it("reads an exact Flutter version from pubspec.yaml, and nothing else", () => {
+    const pub = (env: string) =>
+      `name: app\nenvironment:\n${env}\ndependencies:\n  flutter:\n    sdk: flutter\n`;
+    expect(pinnedFlutter(pub("  sdk: ^3.14.3\n  flutter: 3.50.4"))).toBe("3.50.4");
+    expect(pinnedFlutter(pub("  sdk: ^3.14.3\n  flutter: '3.50.4' # pinned"))).toBe("3.50.4");
+    expect(pinnedFlutter(pub('  sdk: ^3.14.3\n  flutter: ">=3.20.0"'))).toBeNull();
+    // `flutter:` under dependencies is not a version.
+    expect(pinnedFlutter(pub("  sdk: ^3.14.3"))).toBeNull();
+    expect(pinnedFlutter("name: app\n")).toBeNull();
+    expect(pinnedFlutter(null)).toBeNull();
   });
 
   it("can leave out the macOS job", () => {

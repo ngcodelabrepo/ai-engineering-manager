@@ -19,8 +19,11 @@ On every pull request (and by hand from the Actions tab):
   MD-4 adds integration tests written by QA.
 - The iOS job is optional (untick it when proposing). macOS runners cost ten times the minutes of
   Linux ones.
-- Flutter is pinned to the sandbox's version (3.50.2), so CI and the platform's own test runs
-  agree. Actions are pinned to commit SHAs.
+- Flutter: the exact version under `environment: flutter:` in the repository's `pubspec.yaml`,
+  when there is one; otherwise the latest stable release. (It used to be pinned to the sandbox's
+  version, which broke apps made by a newer Flutter: their pubspec needs a newer Dart.) To pin
+  one, add it to `pubspec.yaml` and propose again, or edit `flutter-version:` in the file.
+- Actions are pinned to commit SHAs.
 - Uploaded builds are kept 14 days.
 
 ## Proposing it

@@ -10,6 +10,7 @@ import {
   FLUTTER_WORKFLOW_DIR,
   FLUTTER_WORKFLOW_FILE,
   FLUTTER_WORKFLOW_PATH,
+  pinnedFlutter,
 } from "./flutter-ci-workflow.js";
 import { GitHubService } from "./github.service.js";
 import { repositoryLinks } from "./github.schema.js";
@@ -120,12 +121,15 @@ export class CiWorkflowService {
     const { repo } = await this.context(orgId, projectId);
     const checks = flutterChecks(opts);
     const branch = `ai/ci/flutter-workflow-${Date.now().toString(36)}`;
+    const flutterVersion = pinnedFlutter(
+      await this.github.client.readFile(repo, repo.defaultBranch, "pubspec.yaml"),
+    );
     try {
       await this.github.client.commitFiles(
         repo,
         branch,
         repo.defaultBranch,
-        { [FLUTTER_WORKFLOW_PATH]: flutterWorkflowYaml({ ios: opts.ios }) },
+        { [FLUTTER_WORKFLOW_PATH]: flutterWorkflowYaml({ ios: opts.ios, flutterVersion }) },
         "Add the Flutter CI workflow (analyze, tests, Android emulator tests, iOS build)",
       );
     } catch (err) {
@@ -149,7 +153,7 @@ export class CiWorkflowService {
             "Add Flutter CI: analyze, tests, Android emulator tests" +
             (opts.ios ? ", iOS build" : ""),
           head: branch,
-          body: prBody(checks, opts, status.otherWorkflows),
+          body: prBody(checks, opts, status.otherWorkflows, flutterVersion),
         },
         { type: "user", id: userId },
       );
@@ -226,7 +230,12 @@ export class CiWorkflowService {
   }
 }
 
-function prBody(checks: string[], opts: { ios: boolean }, others: string[]) {
+function prBody(
+  checks: string[],
+  opts: { ios: boolean },
+  others: string[],
+  flutterVersion: string | null,
+) {
   return [
     "Adds `" +
       FLUTTER_WORKFLOW_PATH +
@@ -253,6 +262,10 @@ function prBody(checks: string[], opts: { ios: boolean }, others: string[]) {
         ]
       : []),
     "",
-    "Actions are pinned to commit SHAs; Flutter is pinned to the platform's version so results agree with its sandbox.",
+    `Actions are pinned to commit SHAs. Flutter: ${
+      flutterVersion
+        ? `${flutterVersion}, as your pubspec.yaml asks.`
+        : "the latest stable release. To pin one, put an exact version under `environment: flutter:` in pubspec.yaml and propose the workflow again."
+    }`,
   ].join("\n");
 }
