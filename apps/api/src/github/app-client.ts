@@ -328,12 +328,24 @@ export class GitHubAppClient implements GitHubApp {
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
     });
-    const data = (await res.json().catch(() => ({}))) as T & { message?: string };
-    if (!res.ok)
+    const data = (await res.json().catch(() => ({}))) as T & {
+      message?: string;
+      errors?: ({ message?: string; code?: string; field?: string } | string)[];
+    };
+    if (!res.ok) {
+      // A 422's real reason is in `errors` (e.g. "No commits between main and ai/x").
+      const details = (data.errors ?? [])
+        .map((e) =>
+          typeof e === "string" ? e : (e.message ?? [e.field, e.code].filter(Boolean).join(" ")),
+        )
+        .filter(Boolean);
       throw new GitHubApiError(
         res.status,
-        `GitHub ${res.status}: ${data.message ?? res.statusText}`,
+        `GitHub ${res.status}: ${data.message ?? res.statusText}${
+          details.length ? ` (${details.join("; ")})` : ""
+        }`,
       );
+    }
     return data;
   }
 
@@ -374,9 +386,8 @@ export class GitHubAppClient implements GitHubApp {
       pull_requests: "write",
       metadata: "read",
     });
-    const res = await this.request<{ number: number; html_url: string }>(
-      `/repos/${fullName}/pulls`,
-      {
+    const open = () =>
+      this.request<{ number: number; html_url: string }>(`/repos/${fullName}/pulls`, {
         method: "POST",
         token,
         body: {
@@ -386,9 +397,18 @@ export class GitHubAppClient implements GitHubApp {
           body: pr.body,
           maintainer_can_modify: false,
         },
-      },
-    );
-    return { number: res.number, url: res.html_url };
+      });
+    // A branch created a moment ago can be refused (422) until GitHub has caught up with it,
+    // so try twice more before giving up. Other errors are not retried.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const res = await open();
+        return { number: res.number, url: res.html_url };
+      } catch (err) {
+        if (!(err instanceof GitHubApiError) || err.status !== 422 || attempt >= 3) throw err;
+        await new Promise((r) => setTimeout(r, attempt * 1500));
+      }
+    }
   }
 
   async pullRequestFiles(repo: RepoRef, number: number): Promise<PullRequestFile[]> {
