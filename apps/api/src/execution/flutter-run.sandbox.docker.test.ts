@@ -68,7 +68,7 @@ describe.skipIf(Boolean(problem))("Flutter ticket run in a sandbox (MC-2)", () =
     ).body;
 
     expect(r.error ?? null, r.log).toBeNull();
-    expect(r.log).toContain("language: Dart / Flutter (aiem/sandbox-dart:1)");
+    expect(r.log).toContain("language: Dart / Flutter (aiem/sandbox-dart:2)");
     expect(r).toMatchObject({
       status: "pr_opened",
       mode: "scripted",

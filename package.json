@@ -17,11 +17,11 @@
     "infra:reset": "docker compose down -v",
     "infra:logs": "docker compose logs -f",
     "sandbox:images": "docker build -t aiem/sandbox-base:1 -f infra/sandbox/base.Dockerfile infra/sandbox && docker build -t aiem/sandbox-typescript:1 -f infra/sandbox/typescript.Dockerfile infra/sandbox && docker build -t aiem/sandbox-egress:1 -f infra/sandbox/egress.Dockerfile infra/sandbox",
-    "sandbox:images:dart": "docker build -t aiem/sandbox-dart:1 -f infra/sandbox/dart.Dockerfile infra/sandbox",
+    "sandbox:images:dart": "docker build -t aiem/sandbox-dart:2 -f infra/sandbox/dart.Dockerfile infra/sandbox",
     "sandbox:images:python": "docker build -t aiem/sandbox-python:1 -f infra/sandbox/python.Dockerfile infra/sandbox",
     "sandbox:images:go": "docker build -t aiem/sandbox-go:1 -f infra/sandbox/go.Dockerfile infra/sandbox",
     "sandbox:images:all": "pnpm sandbox:images && pnpm sandbox:images:dart && pnpm sandbox:images:python && pnpm sandbox:images:go",
-    "sandbox:images:android": "docker build --platform linux/amd64 -t aiem/sandbox-base:1-amd64 -f infra/sandbox/base.Dockerfile infra/sandbox && docker build --platform linux/amd64 --build-arg BASE_IMAGE=aiem/sandbox-base:1-amd64 -t aiem/sandbox-dart:1-amd64 -f infra/sandbox/dart.Dockerfile infra/sandbox && docker build --platform linux/amd64 --build-arg BASE_IMAGE=aiem/sandbox-dart:1-amd64 -t aiem/sandbox-android:1 -f infra/sandbox/android.Dockerfile infra/sandbox"
+    "sandbox:images:android": "docker build --platform linux/amd64 -t aiem/sandbox-base:1-amd64 -f infra/sandbox/base.Dockerfile infra/sandbox && docker build --platform linux/amd64 --build-arg BASE_IMAGE=aiem/sandbox-base:1-amd64 -t aiem/sandbox-dart:2-amd64 -f infra/sandbox/dart.Dockerfile infra/sandbox && docker build --platform linux/amd64 --build-arg BASE_IMAGE=aiem/sandbox-dart:2-amd64 -t aiem/sandbox-android:2 -f infra/sandbox/android.Dockerfile infra/sandbox"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

@@ -19,7 +19,7 @@ argument), so they share the user, the runner and the hardening.
 pnpm sandbox:images:dart
 ```
 
-builds the Flutter stable image `aiem/sandbox-dart:1` (about 2 GB; Flutter is pinned by
+builds the Flutter stable image `aiem/sandbox-dart:2` (about 2 GB; Flutter is pinned by
 `FLUTTER_VERSION`). Everything `flutter test` needs is built in, so a run only downloads its own
 packages from `pub.dev` through the egress proxy into its home folder.
 

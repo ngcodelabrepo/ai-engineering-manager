@@ -4,12 +4,12 @@ Flutter app projects get real builds, not only tests. This page grows with each 
 
 ## Android build image (MD-1)
 
-`pnpm sandbox:images:android` builds `aiem/sandbox-android:1`: the Flutter image plus OpenJDK 17
+`pnpm sandbox:images:android` builds `aiem/sandbox-android:2`: the Flutter image plus OpenJDK 17
 and the Android SDK (command-line tools pinned by version and SHA-256, licences accepted at build
 time). It is **linux/amd64 only**, because the Android SDK's host tools (aapt2 and friends) exist
 for x86-64 Linux only. On an Apple-silicon Mac, Docker Desktop runs it through emulation: slower,
 same result. The script therefore also builds amd64 variants of the base and Flutter images
-(`aiem/sandbox-base:1-amd64`, `aiem/sandbox-dart:1-amd64`). The image is several GB.
+(`aiem/sandbox-base:1-amd64`, `aiem/sandbox-dart:2-amd64`). The image is several GB.
 
 Same hardening as every sandbox image: unprivileged user 10001, read-only root, no capabilities.
 
