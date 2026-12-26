@@ -58,12 +58,8 @@
           "tableFrom": "memberships",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -72,12 +68,8 @@
           "tableFrom": "memberships",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -85,10 +77,7 @@
       "compositePrimaryKeys": {
         "memberships_org_id_user_id_pk": {
           "name": "memberships_org_id_user_id_pk",
-          "columns": [
-            "org_id",
-            "user_id"
-          ]
+          "columns": ["org_id", "user_id"]
         }
       },
       "uniqueConstraints": {},
@@ -133,9 +122,7 @@
         "organizations_slug_unique": {
           "name": "organizations_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
+          "columns": ["slug"]
         }
       },
       "policies": {},
@@ -190,9 +177,7 @@
         "users_auth_subject_unique": {
           "name": "users_auth_subject_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "auth_subject"
-          ]
+          "columns": ["auth_subject"]
         }
       },
       "policies": {},
@@ -333,9 +318,7 @@
         "audit_events_hash_unique": {
           "name": "audit_events_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "hash"
-          ]
+          "columns": ["hash"]
         }
       },
       "policies": {},
@@ -433,12 +416,8 @@
           "tableFrom": "project_attachments",
           "tableTo": "projects",
           "schemaTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -447,12 +426,8 @@
           "tableFrom": "project_attachments",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "uploaded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["uploaded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -462,9 +437,7 @@
         "project_attachments_storage_key_unique": {
           "name": "project_attachments_storage_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "storage_key"
-          ]
+          "columns": ["storage_key"]
         }
       },
       "policies": {},
@@ -560,12 +533,8 @@
           "tableFrom": "projects",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -574,12 +543,8 @@
           "tableFrom": "projects",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -668,12 +633,8 @@
           "tableFrom": "project_requirements",
           "tableTo": "projects",
           "schemaTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -682,12 +643,8 @@
           "tableFrom": "project_requirements",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -697,10 +654,7 @@
         "requirement_version_unique": {
           "name": "requirement_version_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "requirement_id",
-            "version"
-          ]
+          "columns": ["requirement_id", "version"]
         }
       },
       "policies": {},
@@ -765,12 +719,8 @@
           "tableFrom": "project_tech_preferences",
           "tableTo": "projects",
           "schemaTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -780,10 +730,7 @@
         "tech_preference_layer_unique": {
           "name": "tech_preference_layer_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "project_id",
-            "layer"
-          ]
+          "columns": ["project_id", "layer"]
         }
       },
       "policies": {},
@@ -904,12 +851,8 @@
           "tableFrom": "allocation_decisions",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1114,12 +1057,8 @@
           "tableFrom": "tier_policies",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1182,12 +1121,8 @@
           "tableFrom": "budget_alerts",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1195,11 +1130,7 @@
       "compositePrimaryKeys": {
         "budget_alerts_org_id_month_threshold_pct_pk": {
           "name": "budget_alerts_org_id_month_threshold_pct_pk",
-          "columns": [
-            "org_id",
-            "month",
-            "threshold_pct"
-          ]
+          "columns": ["org_id", "month", "threshold_pct"]
         }
       },
       "uniqueConstraints": {},
@@ -1393,12 +1324,8 @@
           "tableFrom": "model_invocations",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1526,12 +1453,8 @@
           "tableFrom": "agent_role_versions",
           "tableTo": "agent_roles",
           "schemaTo": "agents",
-          "columnsFrom": [
-            "role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1585,9 +1508,7 @@
         "agent_roles_key_unique": {
           "name": "agent_roles_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "key"
-          ]
+          "columns": ["key"]
         }
       },
       "policies": {},
@@ -1768,12 +1689,8 @@
           "tableFrom": "agent_runs",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1782,12 +1699,8 @@
           "tableFrom": "agent_runs",
           "tableTo": "agent_role_versions",
           "schemaTo": "agents",
-          "columnsFrom": [
-            "role_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["role_version_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1796,12 +1709,8 @@
           "tableFrom": "agent_runs",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1811,9 +1720,7 @@
         "agent_runs_idempotency_key_unique": {
           "name": "agent_runs_idempotency_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "idempotency_key"
-          ]
+          "columns": ["idempotency_key"]
         }
       },
       "policies": {},
@@ -1897,12 +1804,8 @@
           "tableFrom": "adrs",
           "tableTo": "architecture_versions",
           "schemaTo": "architecture",
-          "columnsFrom": [
-            "version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["version_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1911,12 +1814,8 @@
           "tableFrom": "adrs",
           "tableTo": "decisions",
           "schemaTo": "architecture",
-          "columnsFrom": [
-            "decision_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["decision_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2065,12 +1964,8 @@
           "tableFrom": "architecture_versions",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2079,12 +1974,8 @@
           "tableFrom": "architecture_versions",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2093,12 +1984,8 @@
           "tableFrom": "architecture_versions",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2232,12 +2119,8 @@
           "tableFrom": "decision_options",
           "tableTo": "decisions",
           "schemaTo": "architecture",
-          "columnsFrom": [
-            "decision_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["decision_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2377,12 +2260,8 @@
           "tableFrom": "decisions",
           "tableTo": "architecture_versions",
           "schemaTo": "architecture",
-          "columnsFrom": [
-            "version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["version_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2391,12 +2270,8 @@
           "tableFrom": "decisions",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "decided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["decided_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2496,12 +2371,8 @@
           "tableFrom": "discussion_messages",
           "tableTo": "architecture_versions",
           "schemaTo": "architecture",
-          "columnsFrom": [
-            "version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["version_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2588,12 +2459,8 @@
           "tableFrom": "epics",
           "tableTo": "plans",
           "schemaTo": "planning",
-          "columnsFrom": [
-            "plan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["plan_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2602,12 +2469,8 @@
           "tableFrom": "epics",
           "tableTo": "milestones",
           "schemaTo": "planning",
-          "columnsFrom": [
-            "milestone_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["milestone_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2688,12 +2551,8 @@
           "tableFrom": "milestones",
           "tableTo": "plans",
           "schemaTo": "planning",
-          "columnsFrom": [
-            "plan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["plan_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2845,12 +2704,8 @@
           "tableFrom": "plans",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2859,12 +2714,8 @@
           "tableFrom": "plans",
           "tableTo": "architecture_versions",
           "schemaTo": "architecture",
-          "columnsFrom": [
-            "architecture_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["architecture_version_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2873,12 +2724,8 @@
           "tableFrom": "plans",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2929,12 +2776,8 @@
           "tableFrom": "ticket_dependencies",
           "tableTo": "tickets",
           "schemaTo": "planning",
-          "columnsFrom": [
-            "ticket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2943,12 +2786,8 @@
           "tableFrom": "ticket_dependencies",
           "tableTo": "tickets",
           "schemaTo": "planning",
-          "columnsFrom": [
-            "depends_on_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["depends_on_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2956,10 +2795,7 @@
       "compositePrimaryKeys": {
         "ticket_dependencies_ticket_id_depends_on_id_pk": {
           "name": "ticket_dependencies_ticket_id_depends_on_id_pk",
-          "columns": [
-            "ticket_id",
-            "depends_on_id"
-          ]
+          "columns": ["ticket_id", "depends_on_id"]
         }
       },
       "uniqueConstraints": {},
@@ -3177,12 +3013,8 @@
           "tableFrom": "tickets",
           "tableTo": "plans",
           "schemaTo": "planning",
-          "columnsFrom": [
-            "plan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["plan_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3191,12 +3023,8 @@
           "tableFrom": "tickets",
           "tableTo": "architecture_versions",
           "schemaTo": "architecture",
-          "columnsFrom": [
-            "architecture_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["architecture_version_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3205,12 +3033,8 @@
           "tableFrom": "tickets",
           "tableTo": "epics",
           "schemaTo": "planning",
-          "columnsFrom": [
-            "epic_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["epic_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3219,12 +3043,8 @@
           "tableFrom": "tickets",
           "tableTo": "tickets",
           "schemaTo": "planning",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -3325,12 +3145,8 @@
           "tableFrom": "installations",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3339,12 +3155,8 @@
           "tableFrom": "installations",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "installed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["installed_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3489,12 +3301,8 @@
           "tableFrom": "repository_links",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3503,12 +3311,8 @@
           "tableFrom": "repository_links",
           "tableTo": "installations",
           "schemaTo": "github",
-          "columnsFrom": [
-            "installation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["installation_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3517,12 +3321,8 @@
           "tableFrom": "repository_links",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "linked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["linked_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3721,12 +3521,8 @@
           "tableFrom": "build_artifacts",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3735,12 +3531,8 @@
           "tableFrom": "build_artifacts",
           "tableTo": "ticket_runs",
           "schemaTo": "execution",
-          "columnsFrom": [
-            "ticket_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3873,12 +3665,8 @@
           "tableFrom": "fix_cycles",
           "tableTo": "ticket_runs",
           "schemaTo": "execution",
-          "columnsFrom": [
-            "ticket_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4224,12 +4012,8 @@
           "tableFrom": "ticket_runs",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4238,12 +4022,8 @@
           "tableFrom": "ticket_runs",
           "tableTo": "tickets",
           "schemaTo": "planning",
-          "columnsFrom": [
-            "ticket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4252,12 +4032,8 @@
           "tableFrom": "ticket_runs",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4351,12 +4127,8 @@
           "tableFrom": "gate_policies",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4365,12 +4137,8 @@
           "tableFrom": "gate_policies",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["updated_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4456,12 +4224,8 @@
           "tableFrom": "gate_results",
           "tableTo": "ticket_runs",
           "schemaTo": "execution",
-          "columnsFrom": [
-            "ticket_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4469,10 +4233,7 @@
       "compositePrimaryKeys": {
         "gate_results_ticket_run_id_key_pk": {
           "name": "gate_results_ticket_run_id_key_pk",
-          "columns": [
-            "ticket_run_id",
-            "key"
-          ]
+          "columns": ["ticket_run_id", "key"]
         }
       },
       "uniqueConstraints": {},
@@ -4594,12 +4355,8 @@
           "tableFrom": "comments",
           "tableTo": "reviews",
           "schemaTo": "review",
-          "columnsFrom": [
-            "review_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["review_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4608,12 +4365,8 @@
           "tableFrom": "comments",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "resolved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["resolved_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4811,12 +4564,8 @@
           "tableFrom": "reviews",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4825,12 +4574,8 @@
           "tableFrom": "reviews",
           "tableTo": "ticket_runs",
           "schemaTo": "execution",
-          "columnsFrom": [
-            "ticket_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4839,12 +4584,8 @@
           "tableFrom": "reviews",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "requested_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requested_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4962,12 +4703,8 @@
           "tableFrom": "risk_assessments",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4976,12 +4713,8 @@
           "tableFrom": "risk_assessments",
           "tableTo": "ticket_runs",
           "schemaTo": "execution",
-          "columnsFrom": [
-            "ticket_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5035,12 +4768,8 @@
           "tableFrom": "risk_policies",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5049,12 +4778,8 @@
           "tableFrom": "risk_policies",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["updated_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5167,12 +4892,8 @@
           "tableFrom": "autonomy_policies",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5181,12 +4902,8 @@
           "tableFrom": "autonomy_policies",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "paused_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["paused_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5195,12 +4912,8 @@
           "tableFrom": "autonomy_policies",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "enabled_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["enabled_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5209,12 +4922,8 @@
           "tableFrom": "autonomy_policies",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["updated_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5381,12 +5090,8 @@
           "tableFrom": "requests",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5395,12 +5100,8 @@
           "tableFrom": "requests",
           "tableTo": "ticket_runs",
           "schemaTo": "execution",
-          "columnsFrom": [
-            "ticket_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5409,12 +5110,8 @@
           "tableFrom": "requests",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "decided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["decided_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5577,12 +5274,8 @@
           "tableFrom": "cases",
           "tableTo": "runs",
           "schemaTo": "eval",
-          "columnsFrom": [
-            "eval_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["eval_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5725,12 +5418,8 @@
           "tableFrom": "runs",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5739,12 +5428,8 @@
           "tableFrom": "runs",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "triggered_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["triggered_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5963,12 +5648,8 @@
           "tableFrom": "scores",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5977,12 +5658,8 @@
           "tableFrom": "scores",
           "tableTo": "runs",
           "schemaTo": "eval",
-          "columnsFrom": [
-            "eval_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["eval_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5991,12 +5668,8 @@
           "tableFrom": "scores",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "acknowledged_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["acknowledged_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6081,12 +5754,8 @@
           "tableFrom": "suite_projects",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6245,12 +5914,8 @@
           "tableFrom": "notifications",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6259,12 +5924,8 @@
           "tableFrom": "notifications",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6325,12 +5986,8 @@
           "tableFrom": "preferences",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6339,12 +5996,8 @@
           "tableFrom": "preferences",
           "tableTo": "organizations",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6352,11 +6005,7 @@
       "compositePrimaryKeys": {
         "preferences_user_id_org_id_kind_pk": {
           "name": "preferences_user_id_org_id_kind_pk",
-          "columns": [
-            "user_id",
-            "org_id",
-            "kind"
-          ]
+          "columns": ["user_id", "org_id", "kind"]
         }
       },
       "uniqueConstraints": {},
@@ -6369,175 +6018,92 @@
     "identity.role": {
       "name": "role",
       "schema": "identity",
-      "values": [
-        "owner",
-        "admin",
-        "approver",
-        "viewer"
-      ]
+      "values": ["owner", "admin", "approver", "viewer"]
     },
     "audit.actor_type": {
       "name": "actor_type",
       "schema": "audit",
-      "values": [
-        "user",
-        "agent_run",
-        "system"
-      ]
+      "values": ["user", "agent_run", "system"]
     },
     "projects.attachment_status": {
       "name": "attachment_status",
       "schema": "projects",
-      "values": [
-        "pending",
-        "uploaded"
-      ]
+      "values": ["pending", "uploaded"]
     },
     "projects.autonomy_mode": {
       "name": "autonomy_mode",
       "schema": "projects",
-      "values": [
-        "supervised",
-        "semi_autonomous",
-        "autonomous"
-      ]
+      "values": ["supervised", "semi_autonomous", "autonomous"]
     },
     "projects.project_status": {
       "name": "project_status",
       "schema": "projects",
-      "values": [
-        "draft",
-        "active",
-        "archived"
-      ]
+      "values": ["draft", "active", "archived"]
     },
     "projects.requirement_kind": {
       "name": "requirement_kind",
       "schema": "projects",
-      "values": [
-        "functional",
-        "non_functional",
-        "constraint"
-      ]
+      "values": ["functional", "non_functional", "constraint"]
     },
     "projects.tech_layer": {
       "name": "tech_layer",
       "schema": "projects",
-      "values": [
-        "backend",
-        "frontend",
-        "mobile",
-        "database",
-        "cloud",
-        "infrastructure",
-        "other"
-      ]
+      "values": ["backend", "frontend", "mobile", "database", "cloud", "infrastructure", "other"]
     },
     "models.effort": {
       "name": "effort",
       "schema": "models",
-      "values": [
-        "low",
-        "medium",
-        "high",
-        "max"
-      ]
+      "values": ["low", "medium", "high", "max"]
     },
     "models.model_status": {
       "name": "model_status",
       "schema": "models",
-      "values": [
-        "active",
-        "deprecated",
-        "disabled"
-      ]
+      "values": ["active", "deprecated", "disabled"]
     },
     "gateway.invocation_status": {
       "name": "invocation_status",
       "schema": "gateway",
-      "values": [
-        "reserved",
-        "completed",
-        "failed"
-      ]
+      "values": ["reserved", "completed", "failed"]
     },
     "agents.run_status": {
       "name": "run_status",
       "schema": "agents",
-      "values": [
-        "queued",
-        "running",
-        "succeeded",
-        "failed"
-      ]
+      "values": ["queued", "running", "succeeded", "failed"]
     },
     "architecture.decision_source": {
       "name": "decision_source",
       "schema": "architecture",
-      "values": [
-        "ai",
-        "user"
-      ]
+      "values": ["ai", "user"]
     },
     "architecture.decision_status": {
       "name": "decision_status",
       "schema": "architecture",
-      "values": [
-        "proposed",
-        "approved",
-        "rejected",
-        "replacement_requested"
-      ]
+      "values": ["proposed", "approved", "rejected", "replacement_requested"]
     },
     "architecture.message_kind": {
       "name": "message_kind",
       "schema": "architecture",
-      "values": [
-        "proposal",
-        "objections",
-        "revision",
-        "consolidation"
-      ]
+      "values": ["proposal", "objections", "revision", "consolidation"]
     },
     "architecture.version_status": {
       "name": "version_status",
       "schema": "architecture",
-      "values": [
-        "generating",
-        "draft",
-        "approved",
-        "superseded",
-        "failed"
-      ]
+      "values": ["generating", "draft", "approved", "superseded", "failed"]
     },
     "planning.complexity": {
       "name": "complexity",
       "schema": "planning",
-      "values": [
-        "low",
-        "medium",
-        "high"
-      ]
+      "values": ["low", "medium", "high"]
     },
     "planning.plan_status": {
       "name": "plan_status",
       "schema": "planning",
-      "values": [
-        "generating",
-        "ready",
-        "superseded",
-        "failed"
-      ]
+      "values": ["generating", "ready", "superseded", "failed"]
     },
     "planning.priority": {
       "name": "priority",
       "schema": "planning",
-      "values": [
-        "critical",
-        "high",
-        "medium",
-        "low"
-      ]
+      "values": ["critical", "high", "medium", "low"]
     },
     "planning.ticket_status": {
       "name": "ticket_status",
@@ -6559,22 +6125,12 @@
     "execution.fix_status": {
       "name": "fix_status",
       "schema": "execution",
-      "values": [
-        "running",
-        "pushed",
-        "failed"
-      ]
+      "values": ["running", "pushed", "failed"]
     },
     "execution.fix_trigger": {
       "name": "fix_trigger",
       "schema": "execution",
-      "values": [
-        "review",
-        "ci",
-        "qa",
-        "analysis",
-        "build"
-      ]
+      "values": ["review", "ci", "qa", "analysis", "build"]
     },
     "execution.run_status": {
       "name": "run_status",
@@ -6594,74 +6150,37 @@
     "review.gate_status": {
       "name": "gate_status",
       "schema": "review",
-      "values": [
-        "pending",
-        "passed",
-        "failed",
-        "skipped"
-      ]
+      "values": ["pending", "passed", "failed", "skipped"]
     },
     "review.review_outcome": {
       "name": "review_outcome",
       "schema": "review",
-      "values": [
-        "approved",
-        "approved_with_suggestions",
-        "changes_requested",
-        "rejected"
-      ]
+      "values": ["approved", "approved_with_suggestions", "changes_requested", "rejected"]
     },
     "review.review_status": {
       "name": "review_status",
       "schema": "review",
-      "values": [
-        "running",
-        "completed",
-        "failed"
-      ]
+      "values": ["running", "completed", "failed"]
     },
     "review.severity": {
       "name": "severity",
       "schema": "review",
-      "values": [
-        "blocker",
-        "major",
-        "minor",
-        "suggestion"
-      ]
+      "values": ["blocker", "major", "minor", "suggestion"]
     },
     "merge.request_status": {
       "name": "request_status",
       "schema": "merge",
-      "values": [
-        "pending",
-        "approved",
-        "rejected",
-        "merged",
-        "refused",
-        "superseded"
-      ]
+      "values": ["pending", "approved", "rejected", "merged", "refused", "superseded"]
     },
     "eval.case_status": {
       "name": "case_status",
       "schema": "eval",
-      "values": [
-        "pending",
-        "running",
-        "passed",
-        "partial",
-        "failed"
-      ]
+      "values": ["pending", "running", "passed", "partial", "failed"]
     },
     "eval.run_status": {
       "name": "run_status",
       "schema": "eval",
-      "values": [
-        "running",
-        "completed",
-        "failed",
-        "interrupted"
-      ]
+      "values": ["running", "completed", "failed", "interrupted"]
     },
     "notify.kind": {
       "name": "kind",

@@ -21,10 +21,14 @@ void main() {
     await tester.tap(find.byKey(const Key('approval-mr1')));
     await tester.pumpAndSettle();
     expect(find.text('All gates passed'), findsOneWidget);
-    await tester.dragUntilVisible(
+    // Scroll the page itself: the title it used to drag on scrolls away (and is disposed) once
+    // the page is longer than two drags, as it is since the Builds section (MD-5).
+    await tester.scrollUntilVisible(
       find.byKey(const Key('approve')),
-      find.byKey(const Key('approval-title')),
-      const Offset(0, -300),
+      300,
+      scrollable: find
+          .descendant(of: find.byKey(const Key('approval-list')), matching: find.byType(Scrollable))
+          .first,
     );
     // Built is not enough on a small screen: bring the whole button into view.
     await tester.ensureVisible(find.byKey(const Key('approve')));

@@ -144,6 +144,7 @@ class _ApprovalScreenState extends ConsumerState<ApprovalScreen> {
         ? null
         : run.reviews.reduce((a, b) => a.round >= b.round ? a : b);
     return ListView(
+      key: const Key('approval-list'),
       children: [
         ListTile(
           title: Text('${m.ticketKey}: ${m.ticketTitle}', key: const Key('approval-title')),
