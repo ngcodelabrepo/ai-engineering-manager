@@ -65,6 +65,8 @@ export interface WorkflowArtifact {
   sizeBytes: number;
   expired: boolean;
   expiresAt: string | null;
+  /** MD-5: GitHub's checksum of the zip ("sha256:…"), when it gives one. */
+  digest: string | null;
   /** The workflow run's page, where people signed in to GitHub can download it. */
   runUrl: string;
   workflowName: string;
@@ -757,6 +759,7 @@ export class GitHubAppClient implements GitHubApp {
           size_in_bytes: number;
           expired: boolean;
           expires_at: string | null;
+          digest?: string | null;
         }[];
       }>(`/repos/${repo.fullName}/actions/runs/${run.id}/artifacts?per_page=100`, { token });
       for (const a of res.artifacts) {
@@ -765,6 +768,7 @@ export class GitHubAppClient implements GitHubApp {
           sizeBytes: a.size_in_bytes,
           expired: a.expired,
           expiresAt: a.expires_at,
+          digest: a.digest ?? null,
           runUrl: run.html_url,
           workflowName: run.name ?? "",
         });

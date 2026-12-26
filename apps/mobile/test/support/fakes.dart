@@ -4,6 +4,7 @@ import 'package:aiem_mobile/auth/auth_service.dart';
 import 'package:aiem_mobile/config.dart';
 import 'package:aiem_mobile/main.dart';
 import 'package:aiem_mobile/state/providers.dart';
+import 'package:aiem_mobile/state/url_opener.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -69,6 +70,9 @@ class FakeApi {
   final readIds = <String>{};
   final decisions = <String, Map<String, dynamic>>{};
 
+  /// MD-5: run r1's APK; set [buildExpired] to see an expired one.
+  bool buildExpired = false;
+
   static http.Response json(Object body, [int status = 200]) =>
       http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
 
@@ -122,6 +126,39 @@ class FakeApi {
           {'key': 'code_review', 'label': 'Independent review', 'status': 'passed', 'critical': true, 'summary': 'approved'},
         ],
       });
+    }
+    if (path == '/api/v1/orgs/o1/ticket-runs/r1/builds') {
+      return json([
+        {
+          'id': 'b1',
+          'name': 'app-debug.apk',
+          'sizeBytes': 73400320,
+          'sha256': 'f00dcafe0123456789abcdef',
+          'headSha': 'abcdef1234567',
+          'expiresAt': buildExpired ? '2020-01-01T00:00:00Z' : '2099-01-09T00:00:00Z',
+          'deletedAt': null,
+        },
+      ]);
+    }
+    if (path == '/api/v1/orgs/o1/ticket-runs/r1/ci-artifacts') {
+      return json({
+        'available': true,
+        'reason': null,
+        'artifacts': [
+          {
+            'name': 'ios-unsigned-abcdef1',
+            'sizeBytes': 20971520,
+            'expired': false,
+            'expiresAt': '2099-01-09T00:00:00Z',
+            'digest': 'sha256:0123456789abcdef0123',
+            'runUrl': 'https://github.test/acme/app/actions/runs/1',
+            'workflowName': 'Flutter CI (AI Engineering Manager)',
+          },
+        ],
+      });
+    }
+    if (path == '/api/v1/orgs/o1/builds/b1/download') {
+      return json({'url': 'https://storage.test/app-debug.apk?sig=short-lived', 'expiresInSeconds': 900});
     }
     if (path == '/api/v1/orgs/o1/tickets/t1/trace') {
       return json({
@@ -225,12 +262,31 @@ class FakeApi {
   }
 }
 
-/// The real app with sign-in and the network replaced.
-Widget testApp({required FakeAuth auth, required FakeApi api}) => ProviderScope(
+/// Records the links the app would open in the browser.
+class FakeOpener implements UrlOpener {
+  final opened = <String>[];
+
+  @override
+  Future<bool> open(String url) async {
+    opened.add(url);
+    return true;
+  }
+}
+
+/// The real app with sign-in, the network and the browser replaced.
+Widget testApp({
+  required FakeAuth auth,
+  required FakeApi api,
+  FakeOpener? opener,
+  bool android = true,
+}) =>
+    ProviderScope(
       overrides: [
         configProvider.overrideWithValue(testConfig),
         authServiceProvider.overrideWithValue(auth),
         httpClientProvider.overrideWithValue(api.client),
+        urlOpenerProvider.overrideWithValue(opener ?? FakeOpener()),
+        isAndroidProvider.overrideWithValue(android),
       ],
       child: const AiemApp(),
     );

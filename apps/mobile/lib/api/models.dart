@@ -358,3 +358,80 @@ class Inbox {
   final int unread;
   final List<AppNotification> items;
 }
+
+/// MD-2/MD-5: an APK the platform built for a run.
+class Build {
+  const Build({
+    required this.id,
+    required this.name,
+    required this.sizeBytes,
+    required this.sha256,
+    required this.headSha,
+    required this.expiresAt,
+    required this.deleted,
+  });
+
+  factory Build.fromJson(Map<String, dynamic> json) => Build(
+        id: json['id'] as String,
+        name: json['name'] as String? ?? 'app.apk',
+        sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+        sha256: json['sha256'] as String? ?? '',
+        headSha: json['headSha'] as String? ?? '',
+        expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? '') ?? DateTime(0),
+        deleted: json['deletedAt'] != null,
+      );
+
+  final String id;
+  final String name;
+  final int sizeBytes;
+  final String sha256;
+  final String headSha;
+  final DateTime expiresAt;
+  final bool deleted;
+
+  bool available(DateTime now) => !deleted && expiresAt.isAfter(now);
+}
+
+/// MD-5: a file the repository's GitHub Actions run uploaded for the run's commit.
+class CiArtifact {
+  const CiArtifact({
+    required this.name,
+    required this.sizeBytes,
+    required this.expired,
+    required this.expiresAt,
+    required this.digest,
+    required this.runUrl,
+  });
+
+  factory CiArtifact.fromJson(Map<String, dynamic> json) => CiArtifact(
+        name: json['name'] as String? ?? '',
+        sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+        expired: json['expired'] as bool? ?? false,
+        expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? ''),
+        digest: json['digest'] as String?,
+        runUrl: json['runUrl'] as String? ?? '',
+      );
+
+  final String name;
+  final int sizeBytes;
+  final bool expired;
+  final DateTime? expiresAt;
+  final String? digest;
+  final String runUrl;
+}
+
+/// A run's builds: the platform's APKs and CI's artifacts.
+class RunBuilds {
+  const RunBuilds({required this.builds, required this.ci, this.ciProblem});
+
+  final List<Build> builds;
+  final List<CiArtifact> ci;
+
+  /// Why CI's artifacts could not be listed (a missing permission, say), or null.
+  final String? ciProblem;
+}
+
+/// "70.1 MB".
+String formatBytes(int bytes) => bytes >= 1024 * 1024
+    ? '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+    : '${(bytes / 1024).toStringAsFixed(0)} KB';

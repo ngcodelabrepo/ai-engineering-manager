@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -7,6 +8,7 @@ import '../auth/auth_service.dart';
 import '../config.dart';
 import '../router.dart';
 import '../screens/home_screen.dart';
+import 'url_opener.dart';
 
 /// Replaced in tests (ProviderScope overrides).
 final configProvider = Provider<AppConfig>((ref) => AppConfig.fromEnvironment());
@@ -53,6 +55,7 @@ class SessionController extends AsyncNotifier<bool> {
       ref.invalidate(inboxProvider);
       ref.invalidate(readinessProvider);
       ref.invalidate(traceProvider);
+      ref.invalidate(buildsProvider);
       ref.invalidate(routerProvider);
       ref.invalidate(homeTabProvider);
       state = const AsyncData(false);
@@ -93,3 +96,14 @@ final readinessProvider = FutureProvider.family<Readiness, (String, String)>(
 final traceProvider = FutureProvider.family<TicketTrace, (String, String)>(
   (ref, key) => ref.watch(apiClientProvider).trace(key.$1, key.$2),
 );
+
+/// MD-5: a run's builds, by (org id, run id).
+final buildsProvider = FutureProvider.family<RunBuilds, (String, String)>(
+  (ref, key) => ref.watch(apiClientProvider).builds(key.$1, key.$2),
+);
+
+/// Opens links in the phone's browser. Replaced in tests.
+final urlOpenerProvider = Provider<UrlOpener>((ref) => const LauncherUrlOpener());
+
+/// APKs install only on Android. Replaced in tests.
+final isAndroidProvider = Provider<bool>((ref) => defaultTargetPlatform == TargetPlatform.android);

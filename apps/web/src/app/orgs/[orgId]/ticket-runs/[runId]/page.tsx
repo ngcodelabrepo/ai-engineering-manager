@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import {
   api,
@@ -10,6 +11,7 @@ import {
   type Review,
   type TicketRun,
 } from "../../../../../lib/api";
+import { appBaseUrl, qrDataUrl } from "../../../../../lib/qr";
 import { MergeDecision } from "../../../../merge-buttons";
 import { CommentActions, RequestReviewButton } from "./review";
 import { LiveRunLog } from "../../../../live-log";
@@ -40,6 +42,7 @@ export default async function TicketRunPage({
   let run: TicketRun, me: Me, reviews: Review[], merge: MergeReadiness | null;
   let requests: MergeRequest[];
   let builds: BuildArtifact[];
+  const qrCodes: Record<string, string> = {};
   let ciArtifacts: CiArtifacts | null;
   try {
     [run, me, { reviews }] = await Promise.all([
@@ -49,6 +52,13 @@ export default async function TicketRunPage({
     ]);
     requests = await api<MergeRequest[]>(`/orgs/${orgId}/ticket-runs/${runId}/merge-requests`);
     builds = await api<BuildArtifact[]>(`/orgs/${orgId}/ticket-runs/${runId}/builds`);
+    // MD-5: a QR code per downloadable APK, to open its download on a phone.
+    const base = appBaseUrl((await headers()).get("host"));
+    for (const b of builds) {
+      if (b.deletedAt === null && new Date(b.expiresAt) > new Date()) {
+        qrCodes[b.id] = await qrDataUrl(`${base}/orgs/${orgId}/builds/${b.id}/download`);
+      }
+    }
     ciArtifacts = await api<CiArtifacts>(`/orgs/${orgId}/ticket-runs/${runId}/ci-artifacts`).catch(
       () => null,
     );
@@ -399,6 +409,22 @@ export default async function TicketRunPage({
                         {new Date(b.expiresAt).toLocaleDateString()})
                       </>
                     )}
+                    {qrCodes[b.id] && (
+                      <figure className="qr">
+                        <img
+                          src={qrCodes[b.id]}
+                          width={160}
+                          height={160}
+                          alt={`QR code to download ${b.name}`}
+                          data-testid="build-qr"
+                        />
+                        <figcaption>
+                          Scan on an Android phone: you sign in, then the APK downloads. The
+                          download link itself lasts 15 minutes and is only for members of this
+                          organisation.
+                        </figcaption>
+                      </figure>
+                    )}
                   </li>
                 );
               })}
@@ -419,6 +445,16 @@ export default async function TicketRunPage({
               {ciArtifacts.artifacts.map((a) => (
                 <li key={`${a.runUrl}/${a.name}`}>
                   <strong>{a.name}</strong> · {(a.sizeBytes / (1024 * 1024)).toFixed(1)} MB ·{" "}
+                  {a.digest && (
+                    <>
+                      SHA-256{" "}
+                      <code title={a.digest}>{a.digest.replace(/^sha256:/, "").slice(0, 16)}…</code>{" "}
+                      ·{" "}
+                    </>
+                  )}
+                  {a.expiresAt && !a.expired && (
+                    <>kept until {new Date(a.expiresAt).toLocaleDateString()} · </>
+                  )}
                   {a.expired ? (
                     <span className="empty">expired</span>
                   ) : (

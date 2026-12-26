@@ -71,3 +71,31 @@ file itself). The run records the build's status, output and duration, also show
 | `AIEM_BUILD_RETENTION_DAYS` | 14      | Days a build is kept     |
 
 API: `GET /orgs/:orgId/ticket-runs/:runId/builds`, `GET /orgs/:orgId/builds/:id/download`.
+
+## Builds in the web and mobile apps (MD-5)
+
+**Web, on the run page.** The **Android build** card lists the run's APKs with size, SHA-256,
+commit and expiry, and a **QR code** for each one that can still be downloaded. The **CI
+artifacts** card lists what the repository's GitHub Actions run uploaded for the commit (the
+platform workflow's APK and unsigned iOS app, [ci-workflow.md](ci-workflow.md)), with size,
+GitHub's SHA-256 checksum when it gives one, and expiry.
+
+- The QR code encodes the web app's download page (`APP_BASE_URL/orgs/:org/builds/:id/download`),
+  **not** a storage link. Scanning it opens the web app on the phone. The person signs in there, the
+  API checks they may read the organisation's projects, and only then do they get the download. So a
+  photo of the QR code gives nobody else the APK.
+- `APP_BASE_URL` must be an address the phone can reach. `http://localhost:3000` only works on the
+  computer itself; for a phone on the same network, use the computer's address (and add it to
+  Auth0's allowed callback URLs).
+
+**Mobile app.** The approval screen and the ticket screen have a **Builds** section for the run,
+with the same details. On Android, **Download APK** asks the API for a fresh link at that moment
+and opens it in the browser, which downloads the APK and offers to install it. Android may ask you
+to allow installs from that browser once. On iOS the app says APKs install on Android. CI artifacts
+open their GitHub Actions run, where people signed in to GitHub can download them.
+
+**Who can download, and for how long.** Every download link comes from
+`GET /orgs/:org/builds/:id/download`. That needs `project:read`, which owners, admins, approvers and
+viewers of the organisation have. Each link lasts **15 minutes**, and an expired build (after
+`AIEM_BUILD_RETENTION_DAYS`) gives `410 Gone`. Neither the web page nor the app keeps a link: each
+download asks for a new one.

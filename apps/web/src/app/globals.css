@@ -262,3 +262,21 @@ button.danger {
   background: #b3261e;
   color: #fff;
 }
+
+/* MD-5: QR code for a build download. */
+.qr {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 8px 0 0;
+}
+.qr img {
+  background: #fff;
+  padding: 4px;
+  border-radius: 4px;
+}
+.qr figcaption {
+  font-size: 0.9em;
+  color: var(--muted, #666);
+  max-width: 32em;
+}

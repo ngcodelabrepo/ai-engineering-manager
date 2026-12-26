@@ -218,6 +218,7 @@ describe("Flutter CI workflow proposals", () => {
         sizeBytes: 70_000_000,
         expired: false,
         expiresAt: "2027-01-06T00:00:00Z",
+        digest: "sha256:0123abcd",
         runUrl: "https://github.com/acme/app/actions/runs/1",
         workflowName: "Flutter CI (AI Engineering Manager)",
       },
