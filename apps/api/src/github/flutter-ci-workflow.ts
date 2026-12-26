@@ -18,8 +18,23 @@ export const FLUTTER_CHECKS = {
   ios: "iOS build (no code signing)",
 } as const;
 
-/** The same Flutter as the platform's sandbox (infra/sandbox/dart.Dockerfile), so results agree. */
-export const DEFAULT_FLUTTER_VERSION = "3.50.2";
+/**
+ * The Flutter a repository asks for: an exact version under `environment: flutter:` in its
+ * pubspec.yaml, or null (then CI uses the latest stable release). A range (">=3.20.0") is not a
+ * version to pin, so it also gives null.
+ */
+export function pinnedFlutter(pubspec: string | null): string | null {
+  if (!pubspec) return null;
+  const lines = pubspec.split("\n");
+  const start = lines.findIndex((l) => /^environment:\s*(#.*)?$/.test(l));
+  if (start < 0) return null;
+  for (const line of lines.slice(start + 1)) {
+    if (/^\S/.test(line)) break; // the next top-level key: environment has ended
+    const m = /^\s+flutter:\s*["']?([^"'#\s]+)["']?/.exec(line);
+    if (m) return /^\d+\.\d+\.\d+$/.test(m[1]!) ? m[1]! : null;
+  }
+  return null;
+}
 
 /** Pinned to full commit SHAs, as in this repository's own workflows. */
 const ACTIONS = {
@@ -34,7 +49,11 @@ const ACTIONS = {
 export interface FlutterWorkflowOptions {
   /** Include the macOS job (macOS runners cost ten times the minutes of Linux ones). */
   ios: boolean;
-  flutterVersion?: string;
+  /**
+   * An exact Flutter version to pin (see pinnedFlutter), or null for the latest stable release.
+   * Not the sandbox's version: a pubspec made by a newer Flutter needs a newer Dart than that.
+   */
+  flutterVersion?: string | null;
   /** How long GitHub keeps the uploaded builds. */
   artifactRetentionDays?: number;
 }
@@ -56,12 +75,11 @@ export function declaredChecks(yaml: string): string[] | null {
 }
 
 export function flutterWorkflowYaml(opts: FlutterWorkflowOptions): string {
-  const flutter = opts.flutterVersion ?? DEFAULT_FLUTTER_VERSION;
+  const flutter = opts.flutterVersion ?? null;
   const keep = opts.artifactRetentionDays ?? 14;
   const setupFlutter = `      - uses: ${ACTIONS.flutter}
         with:
-          flutter-version: "${flutter}"
-          channel: stable
+${flutter ? `          flutter-version: "${flutter}"\n` : ""}          channel: stable
           cache: true`;
 
   const ios = `
@@ -90,6 +108,7 @@ ${setupFlutter}
   return `# Proposed by AI Engineering Manager (MD-3). Its job names are the CI checks the platform's
 # quality gates wait for; keep this line in step with them if you rename or remove a job.
 # aiem-checks: ${flutterChecks(opts).join("; ")}
+# Flutter: ${flutter ? `${flutter}, as pubspec.yaml's environment: flutter: asks` : "the latest stable release (put an exact version under environment: flutter: in pubspec.yaml, and propose again, to pin one)"}.
 name: Flutter CI (AI Engineering Manager)
 
 on:

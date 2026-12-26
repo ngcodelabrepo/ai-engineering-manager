@@ -30,7 +30,11 @@ describe("Flutter CI workflow proposals", () => {
 
   beforeAll(async () => {
     gh.addInstallation(101, "acme", [
-      { id: 9001, name: "app", files: { "pubspec.yaml": "name: app\n" } },
+      {
+        id: 9001,
+        name: "app",
+        files: { "pubspec.yaml": "name: app\nenvironment:\n  sdk: ^3.14.3\n  flutter: 3.50.4\n" },
+      },
       {
         id: 9002,
         name: "has-ci",
@@ -77,6 +81,9 @@ describe("Flutter CI workflow proposals", () => {
       FLUTTER_WORKFLOW_PATH,
     );
     expect(file).toContain(`name: ${FLUTTER_CHECKS.android}`);
+    // The Flutter the repository's pubspec.yaml pins, not the sandbox's.
+    expect(file).toContain('flutter-version: "3.50.4"');
+    expect(pr.body).toContain("Flutter: 3.50.4, as your pubspec.yaml asks.");
     expect(
       await gh.readFile(
         { installationId: 101, repositoryId: 9001, fullName: "acme/app" },
