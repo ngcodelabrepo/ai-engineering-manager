@@ -59,10 +59,14 @@ RUN export GRADLE_USER_HOME=/opt/gradle-cache PUB_CACHE=/opt/flutter/.pub-cache 
 # build helper makes. Only files the sandbox user cannot read get their mode changed (changing
 # every file would copy the whole SDK into a new layer).
 # The same for the SDK's one Flutter plugin with Android code, integration_test (MD-6): Gradle
-# configures its android/ folder as a project and refuses one it cannot write to.
+# configures its android/ folder as a project and refuses one it cannot write to. `flutter pub get`
+# already checks that folder, so a `flutter` wrapper makes the copy whenever Flutter runs.
 # (The build helper is copied after the warm-up, so changing it doesn't redo the warm-up.)
 COPY flutter-build-apk.sh /usr/local/bin/aiem-flutter-build-apk
-RUN chmod 0755 /usr/local/bin/aiem-flutter-build-apk \
+COPY flutter-wrapper.sh /usr/local/bin/aiem-flutter-wrapper
+RUN chmod 0755 /usr/local/bin/aiem-flutter-build-apk /usr/local/bin/aiem-flutter-wrapper \
+ && rm /usr/local/bin/flutter \
+ && mv /usr/local/bin/aiem-flutter-wrapper /usr/local/bin/flutter \
  && mv /opt/flutter/packages/flutter_tools/gradle /opt/flutter-gradle-plugin \
  && find /opt/flutter-gradle-plugin -name '*.lock' -delete \
  && ln -s /workspace/.aiem-flutter/gradle /opt/flutter/packages/flutter_tools/gradle \
