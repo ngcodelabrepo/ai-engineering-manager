@@ -76,6 +76,9 @@ RUN chmod 0755 /usr/local/bin/aiem-flutter-build-apk /usr/local/bin/aiem-flutter
       /opt/flutter-integration-test-android \
       \( -type d ! -perm -0055 -o -type f ! -perm -0044 -o -type f -perm -0100 ! -perm -0001 \) \
       -exec chmod a+rX {} +
+# /usr/local/bin first, as the sandbox runner sets it: `flutter` is then the wrapper above, not the
+# SDK's own script (the dart image puts /opt/flutter/bin first).
+ENV PATH=/usr/local/bin:${PATH}
 WORKDIR /workspace
 USER 10001:10001
 # Build-time check as the sandbox user, the way runs build (see the script). The app depends on
