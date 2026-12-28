@@ -31,6 +31,13 @@ Android Gradle plugin's dependencies. Nothing is installed into the SDK while a 
   Gradle writes its `.gradle` and `build` folders next to it; the image moves the warmed plugin to
   `/opt/flutter-gradle-plugin` and links the SDK's folder to `/workspace/.aiem-flutter/gradle` (the folder must be named `gradle`: Gradle names the included build after it),
   which the helper fills for each run.
+- a writable copy of the SDK's `integration_test` plugin's Android project (MD-6), for apps whose
+  integration tests depend on it. Gradle configures that folder as a project and refuses one it
+  cannot write to. The image keeps it in `/opt/flutter-integration-test-android` and links the
+  SDK's folder to `/workspace/.aiem-flutter/integration_test_android`. The image's `flutter` is a
+  small wrapper that makes that copy the first time Flutter runs in a sandbox, because
+  `flutter pub get` already checks the plugin's Android code during the tests, long before a
+  build. It is the only Flutter SDK package with Android code.
 
 A build gets more room than a test run: 6 GB of memory and 4096 processes, and its workspace is
 **on disk** rather than in memory. Other sandboxes keep `/workspace` in tmpfs, where everything

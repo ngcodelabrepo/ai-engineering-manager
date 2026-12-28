@@ -58,20 +58,36 @@ RUN export GRADLE_USER_HOME=/opt/gradle-cache PUB_CACHE=/opt/flutter/.pub-cache 
 # compiled output) aside, and point the SDK's folder at a per-run copy in the workspace, which the
 # build helper makes. Only files the sandbox user cannot read get their mode changed (changing
 # every file would copy the whole SDK into a new layer).
+# The same for the SDK's one Flutter plugin with Android code, integration_test (MD-6): Gradle
+# configures its android/ folder as a project and refuses one it cannot write to. `flutter pub get`
+# already checks that folder, so a `flutter` wrapper makes the copy whenever Flutter runs.
 # (The build helper is copied after the warm-up, so changing it doesn't redo the warm-up.)
 COPY flutter-build-apk.sh /usr/local/bin/aiem-flutter-build-apk
-RUN chmod 0755 /usr/local/bin/aiem-flutter-build-apk \
+COPY flutter-wrapper.sh /usr/local/bin/aiem-flutter-wrapper
+RUN chmod 0755 /usr/local/bin/aiem-flutter-build-apk /usr/local/bin/aiem-flutter-wrapper \
+ && rm /usr/local/bin/flutter \
+ && mv /usr/local/bin/aiem-flutter-wrapper /usr/local/bin/flutter \
  && mv /opt/flutter/packages/flutter_tools/gradle /opt/flutter-gradle-plugin \
  && find /opt/flutter-gradle-plugin -name '*.lock' -delete \
  && ln -s /workspace/.aiem-flutter/gradle /opt/flutter/packages/flutter_tools/gradle \
+ && mv /opt/flutter/packages/integration_test/android /opt/flutter-integration-test-android \
+ && ln -s /workspace/.aiem-flutter/integration_test_android /opt/flutter/packages/integration_test/android \
  && find "${ANDROID_HOME}" /opt/gradle-cache /opt/flutter /opt/flutter-gradle-plugin \
+      /opt/flutter-integration-test-android \
       \( -type d ! -perm -0055 -o -type f ! -perm -0044 -o -type f -perm -0100 ! -perm -0001 \) \
       -exec chmod a+rX {} +
+# /usr/local/bin first, as the sandbox runner sets it: `flutter` is then the wrapper above, not the
+# SDK's own script (the dart image puts /opt/flutter/bin first).
+ENV PATH=/usr/local/bin:${PATH}
 WORKDIR /workspace
 USER 10001:10001
-# Build-time check as the sandbox user, the way runs build (see the script).
+# Build-time check as the sandbox user, the way runs build (see the script). The app depends on
+# integration_test, as apps with QA's integration tests do (MD-4), so its plugin is built too.
 RUN cd /tmp && flutter create --platforms=android --project-name check check >/dev/null \
- && cd check && AIEM_BUILD_DIAGNOSE=1 aiem-flutter-build-apk \
+ && cd check \
+ && sed -i 's/^dev_dependencies:$/dev_dependencies:\n  integration_test:\n    sdk: flutter/' pubspec.yaml \
+ && grep -q '^  integration_test:' pubspec.yaml \
+ && AIEM_BUILD_DIAGNOSE=1 aiem-flutter-build-apk \
  && cd / && rm -rf /tmp/check /workspace/.gradle /workspace/.tmp /workspace/.aiem-flutter \
       /home/sandbox/.config /home/sandbox/.dart-tool /home/sandbox/.flutter /home/sandbox/.android \
       /home/sandbox/.pub-cache

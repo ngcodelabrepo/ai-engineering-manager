@@ -9,6 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Material, as Flutter's own app template has it since 3.47 (package:flutter/material.dart
+  # is deprecated).
+  material_ui: ^1.1.0
 
 dev_dependencies:
   flutter_test:

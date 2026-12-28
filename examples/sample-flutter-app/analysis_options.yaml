@@ -2,3 +2,8 @@
 analyzer:
   language:
     strict-casts: true
+  # Generated code: Flutter (3.50+) adds these on every pub get when they are missing.
+  exclude:
+    - build/**
+    - android/**
+    - ios/**

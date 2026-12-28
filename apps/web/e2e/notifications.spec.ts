@@ -17,7 +17,11 @@ test("a person sees their inbox and chooses email per kind", async ({ page }) =>
   await expect(failedEmail).not.toBeChecked();
   await expect(settings.getByLabel("A merge needs approval: email")).toBeChecked();
   await failedEmail.check();
-  await failedEmail.locator("xpath=ancestor::form").getByRole("button", { name: "Save" }).click();
+  // Wait for the save (a server action, POST) before reloading, or the reload can cancel it.
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+    failedEmail.locator("xpath=ancestor::form").getByRole("button", { name: "Save" }).click(),
+  ]);
   await page.reload();
   await expect(
     page

@@ -10,6 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Material for the app's home screen (package:flutter/material.dart is deprecated since 3.47).
+  material_ui: ^1.1.0
 
 dev_dependencies:
   flutter_test:

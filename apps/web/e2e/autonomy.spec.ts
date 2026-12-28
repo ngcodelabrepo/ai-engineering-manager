@@ -38,7 +38,11 @@ test("the owner turns autonomous mode on, pauses it with the kill switch and res
   await expect(page.getByTestId("autonomy-status")).toHaveText("paused");
   await expect(page.getByText("Paused: release freeze")).toBeVisible();
 
-  await page.getByRole("button", { name: "Resume autonomous mode" }).click();
+  // Wait for the save (a server action, POST) before reloading, or the reload can cancel it.
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+    page.getByRole("button", { name: "Resume autonomous mode" }).click(),
+  ]);
   await page.reload();
   await expect(page.getByTestId("autonomy-status")).toHaveText("on");
 
