@@ -1,7 +1,7 @@
 # Shared sandbox base (MC-2, docs/sandbox.md). Every language image builds on it.
 # Holds what every run needs: Node (for the Agent SDK and the runner), git, the unprivileged
 # sandbox user and the runner itself. Build: pnpm sandbox:images
-FROM node:25-bookworm-slim
+FROM node:26-bookworm-slim
 # Pinned; at least 7 days old when chosen (supply-chain rule, same as minimumReleaseAge).
 ARG CLAUDE_AGENT_SDK_VERSION=0.3.332
 RUN apt-get update \
